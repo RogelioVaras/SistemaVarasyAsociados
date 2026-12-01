@@ -72,8 +72,14 @@ function aplicarRol(empId,reintento){if(S.backend!=='supabase')return;const r=SB
 async function cargarMiembros(empId){S.miembros=S.miembros||{};const {data,error}=await SB.client.from('miembros').select('user_id,rol').eq('empresa_id',empId);if(error){S.miembros[empId]={error:error.message};render();return}
  const ids=data.map(m=>m.user_id);const {data:pf}=ids.length?await SB.client.from('perfiles').select('user_id,nombre,email').in('user_id',ids):{data:[]};const mp=Object.fromEntries((pf||[]).map(p=>[p.user_id,p]));
  S.miembros[empId]={lista:data.map(m=>({...m,nombre:(mp[m.user_id]||{}).nombre||'',email:(mp[m.user_id]||{}).email||''}))};render()}
+async function enviarInvitacion(empId,email){let r=null,err=null;
+ try{const res=await SB.client.functions.invoke('enviar-invitacion',{body:{empresaId:empId,email}});r=res.data;err=res.error}catch(e){err=e}
+ if(err){try{const j=await err.context.json();if(j&&j.mensaje)return{ok:false,mensaje:j.mensaje}}catch(e){}
+  return{ok:false,mensaje:'No se pudo enviar el correo.'}}
+ return{ok:!!(r&&r.ok),mensaje:(r&&r.mensaje)||''}}
 async function invitarMiembro(empId,email,rol){const {data,error}=await SB.client.rpc('invitar_miembro',{p_empresa:empId,p_email:email,p_rol:rol});if(error){toast(error.message,'err');return}
- if(data==='invitado')toast('Invitación creada. La persona entra a la página, aprieta "Crear una cuenta" y usa ese mismo correo. Vence en 7 días.');
+ if(data==='invitado'){const r=await enviarInvitacion(empId,email);
+  toast(r.ok?'Invitación creada y correo enviado a '+email+'. Vence en 7 días.':'Invitación creada, pero el correo no salió: '+r.mensaje,r.ok?'':'err')}
  else toast('Acceso actualizado');
  await cargarMiembros(empId);await cargarInvitaciones(empId)}
 async function cargarInvitaciones(empId){S.invitaciones=S.invitaciones||{};const {data,error}=await SB.client.rpc('invitaciones_de',{p_empresa:empId});
@@ -97,7 +103,7 @@ function vAccesos(){const e=emp();if(S.backend!=='supabase'||!e)return'';const m
  return `<div class="sheet"><div class="sheet-h"><h2>Accesos a ${esc(e.razon)}</h2><span class="sub">Quién puede ver o registrar en esta empresa</span></div>
  <div class="scroll"><table><thead><tr><th>Persona</th><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody>${m.lista.map(x=>`<tr><td>${esc(x.nombre||'—')}${x.user_id===S.uid?' <span class="pill">Tú</span>':''}</td><td class="c">${esc(x.email)}</td><td>${dueno&&x.user_id!==S.uid?`<select id="rol-${x.user_id}" data-save="rol" data-email="${esc(x.email)}">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${x.rol===k?'selected':''}>${t}</option>`).join('')}</select>`:esc(ROLES[x.rol]||x.rol)}</td><td>${dueno&&x.user_id!==S.uid?confirmBtn('delMiembro:'+x.user_id,'Quitar'):''}</td></tr>`).join('')}</tbody></table></div>
  ${pend.length?`<div class="sheet-b" style="border-top:1px solid var(--line)"><div class="sheet-h" style="margin:0"><h2>Invitaciones pendientes</h2><span class="sub">Correos invitados que todavía no crean su cuenta</span></div>
-  <div class="scroll"><table><thead><tr><th>Correo</th><th>Rol</th><th>Vence</th><th></th></tr></thead><tbody>${pend.map(x=>`<tr><td class="c">${esc(x.email)}</td><td>${esc(ROLES[x.rol]||x.rol)}</td><td class="c">${esc(fd(String(x.expira||'').slice(0,10)))}</td><td>${confirmBtn('invDel:'+x.email,'Cancelar')}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+  <div class="scroll"><table><thead><tr><th>Correo</th><th>Rol</th><th>Vence</th><th></th></tr></thead><tbody>${pend.map(x=>`<tr><td class="c">${esc(x.email)}</td><td>${esc(ROLES[x.rol]||x.rol)}</td><td class="c">${esc(fd(String(x.expira||'').slice(0,10)))}</td><td><button class="btn sm ghost" data-act="inv-mail" data-email="${esc(x.email)}">Reenviar correo</button> ${confirmBtn('invDel:'+x.email,'Cancelar')}</td></tr>`).join('')}</tbody></table></div></div>`:''}
  ${dueno?`<div class="sheet-b"><div class="form"><label class="wide">Correo de la persona<input id="inv-email" type="email" data-f="inv.email" value="${esc(f.email)}" placeholder="persona@correo.cl"></label><label>Rol<select id="inv-rol" data-f="inv.rol">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${f.rol===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
  <div class="row" style="margin-top:10px"><button class="btn" data-act="inv-add">Dar acceso</button><span class="muted">Si el correo aún no tiene cuenta, queda la invitación pendiente y la persona la crea desde la pantalla de ingreso con ese mismo correo.</span></div></div>`:''}</div>`}
 
