@@ -47,7 +47,7 @@ const A={
    if(d.giro)f.giro=d.giro;
    if(d.comuna)f.comuna=d.comuna;
    if(d.inicio)f.inicio=d.inicio;
-   f._sii='Datos traídos del SII'+(d.afectoIva?' · afecta a IVA':' · exenta de IVA')+(d.trabajadores?` · ${d.trabajadores} trabajadores`:'');
+   f._sii='Datos del SII · '+(d.persona?'persona natural':'empresa')+(d.conInicio===false?' sin inicio de actividades':'')+' · '+(d.afectoIva?'afecta a IVA':'exenta de IVA')+(d.trabajadores?` · ${d.trabajadores} trabajadores`:'')+(d.cumple?` · obligación tributaria: ${d.cumple}`:'');
    render();toast('Datos del SII cargados: revisa y completa lo que falte')},
  'emp-cancel':()=>{S.f.emp=null},
  'emp-save':async()=>{const f=S.f.emp;if(!rutOk(f.rut)){toast('El RUT no es válido. Revisa el dígito verificador.','err');return}if(!String(f.razon||'').trim()){toast('Falta la razón social.','err');return}
