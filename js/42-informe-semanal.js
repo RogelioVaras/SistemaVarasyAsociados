@@ -127,7 +127,8 @@ function vInformeSemanal() {
   const prov = semProveedores(doc);
   const top = prov.lista.slice(0, 10);
 
-  return head('Informe semanal de IVA', `Corte al ${fd(vigente || f.fecha)} · carga el Registro de Compras y el Resumen de Ventas que bajas del SII. El informe se calcula al instante y queda guardado por fecha de corte.`, '') +
+  return head('Informe semanal de IVA', `Corte al ${fd(vigente || f.fecha)} · carga el Registro de Compras y el Resumen de Ventas que bajas del SII. El informe se calcula al instante y queda guardado por fecha de corte.`,
+      doc ? `<button class="btn" data-act="pdf" data-what="semanal" data-id="${esc(vigente)}">Descargar PDF</button>` : '') +
     `<div class="sheet"><div class="sheet-h"><h2>1. Fecha de corte y tasa</h2><span class="sub">Cada corte guarda sus propios registros</span></div><div class="sheet-b"><div class="form">
       <label>Fecha de corte<input id="sem-fecha" type="date" data-f="sem.fecha" value="${esc(f.fecha)}"></label>
       <label>Tasa PPM (%)<input id="sem-tasa" class="num" data-f="sem.tasa" value="${esc(f.tasa)}" inputmode="decimal"></label>
@@ -173,6 +174,114 @@ function vInformeSemanal() {
 
      <div class="sheet"><div class="sheet-h"><h2>Cortes guardados</h2><span class="sub">${cortes.length}</span></div>
       ${cortes.length ? `<div class="scroll"><table><thead><tr><th>Fecha de corte</th><th class="n">Ventas netas</th><th class="n">IVA por pagar</th><th class="n">PPM</th><th class="n">F29</th><th>Documentos</th><th></th></tr></thead><tbody>
-      ${cortes.map(k => { const x = semTotales(S.semanal[k]); return `<tr${k === vigente ? ' class="picked"' : ''}><td class="c">${fd(k)}</td><td class="n">${fmt(x.vNeto)}</td><td class="n">${fmt(x.iva)}</td><td class="n">${fmt(x.ppm)}</td><td class="n"><b>${fmt(x.f29)}</b></td><td class="n">${x.docs}</td><td>${confirmBtn('semDel:' + k, 'Eliminar')}</td></tr>`; }).join('')}
+      ${cortes.map(k => { const x = semTotales(S.semanal[k]); return `<tr${k === vigente ? ' class="picked"' : ''}><td class="c">${fd(k)}</td><td class="n">${fmt(x.vNeto)}</td><td class="n">${fmt(x.iva)}</td><td class="n">${fmt(x.ppm)}</td><td class="n"><b>${fmt(x.f29)}</b></td><td class="n">${x.docs}</td><td><div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="pdf" data-what="semanal" data-id="${k}">PDF</button>${confirmBtn('semDel:' + k, 'Eliminar')}</div></td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty"><h3>Todavía no hay cortes</h3><p>Elige la fecha y carga las compras y las ventas del período.</p></div>'}</div>`;
+}
+
+/* ---- PDF del informe ---- */
+
+function repSemanalPDF(fecha) {
+  const e = emp() || {};
+  const doc = (S.semanal || {})[fecha];
+  if (!doc) return null;
+  const t = semTotales(doc), prov = semProveedores(doc);
+  const cortes = Object.keys(S.semanal || {}).sort();
+  const prevKey = cortes.filter(k => k < fecha).pop();
+  const tp = semTotales(prevKey ? S.semanal[prevKey] : null);
+  const g = [0.38, 0.45, 0.41];
+  const pdf = new MiniPDF(false), M = 34, usable = pdf.W - 2 * M;
+  let y = 0;
+  const signo = d => (d > 0 ? '+' : d < 0 ? '-' : '') + fmt(Math.abs(d));
+
+  const cabecera = () => {
+    y = M;
+    pdf.text(M, y + 9, e.razon || '', { bold: 1, size: 11 });
+    pdf.text(M, y + 21, `RUT ${rutFmt(e.rut)}${e.giro ? ' · ' + e.giro : ''}`, { size: 7.5, color: g });
+    pdf.text(pdf.W - M, y + 9, 'Informe semanal de IVA', { bold: 1, size: 12, align: 'right' });
+    pdf.text(pdf.W - M, y + 21, `Corte al ${fd(fecha)}`, { size: 7.5, align: 'right', color: g });
+    y += 38; pdf.line(M, y, pdf.W - M, y, 0.8, 0.2); y += 12;
+  };
+  const lugar = h => { if (y + h > pdf.H - M - 26) { pdf.newPage(); cabecera(); } };
+  const titulo = txt => { lugar(24); pdf.text(M, y + 9, txt, { bold: 1, size: 9.5 }); y += 20; };
+  const tabla = (cols, filas) => {
+    const tw = sum(cols, c => c.w), ws = cols.map(c => c.w / tw * usable), xs = [];
+    let x = M; ws.forEach(w => { xs.push(x); x += w; });
+    lugar(18); pdf.rect(M, y, usable, 14, [0.9, 0.93, 0.91]);
+    cols.forEach((c, i) => { if (!c.h) return; pdf.text(c.align === 'right' ? xs[i] + ws[i] - 4 : xs[i] + 4, y + 9.5, pdf.fit(c.h.toUpperCase(), ws[i] - 6, 6.5, 1), { size: 6.5, bold: 1, align: c.align, color: g }); });
+    y += 16;
+    for (const f of filas) {
+      const h = 13; lugar(h + 2);
+      if (f.style === 'sub') pdf.rect(M, y, usable, h, [0.95, 0.965, 0.955]);
+      if (f.style === 'tot') { pdf.rect(M, y, usable, h, [0.93, 0.95, 0.94]); pdf.line(M, y, pdf.W - M, y, 0.8, 0.15); }
+      (f.cells || f).forEach((v, i) => {
+        const c = cols[i]; if (v == null || v === '') return;
+        pdf.text(c.align === 'right' ? xs[i] + ws[i] - 4 : xs[i] + 4, y + h - 4, pdf.fit(String(v), ws[i] - 8, 7.5, f.style === 'tot' ? 1 : 0), { size: 7.5, bold: f.style === 'tot' ? 1 : 0, align: c.align });
+      });
+      if (!f.style) pdf.line(M, y + h, pdf.W - M, y + h, 0.3, 0.86);
+      y += h;
+    }
+    y += 8;
+  };
+
+  cabecera();
+
+  titulo('1. Resumen de ventas y compras del período');
+  tabla([{ h: 'Concepto', w: 3.2 }, { h: 'Exento', w: 1.1, align: 'right' }, { h: 'Neto', w: 1.2, align: 'right' }, { h: 'IVA', w: 1.1, align: 'right' }, { h: 'Otros imp.', w: 1.1, align: 'right' }, { h: 'Total', w: 1.3, align: 'right' }], [
+    { cells: ['Ventas del período', FZ(t.vExento), FZ(t.vNeto), FZ(t.debito), '', F(t.vTotal)] },
+    { cells: ['Compras del período (notas de crédito restan)', FZ(t.cExento), FZ(t.cNeto), FZ(t.credito), FZ(t.cOtros), F(t.cTotal)] },
+  ]);
+  lugar(14);
+  pdf.text(M, y, `Documentos: ${t.docs} de compra (${t.provs} proveedores) y ${t.vDocs} de venta.`, { size: 7.5, color: g });
+  y += 14;
+
+  titulo('2. IVA y Formulario 29');
+  tabla([{ h: 'Concepto', w: 5 }, { h: 'Monto', w: 1.6, align: 'right' }], [
+    { cells: ['IVA débito (ventas del período)', F(t.debito)] },
+    { cells: ['IVA crédito (compras del período)', F(t.credito)] },
+    { cells: [t.rem ? 'Remanente de crédito fiscal' : 'IVA por pagar', F(t.rem || t.iva)] },
+    { cells: [`PPM (${String(t.tasa).replace('.', ',')}% sobre ventas netas)`, F(t.ppm)] },
+    { style: 'tot', cells: ['Total estimado a pagar (F29)', F(t.f29)] },
+  ]);
+
+  if (prevKey) {
+    titulo(`3. Comparación con el corte al ${fd(prevKey)}`);
+    tabla([{ h: 'Concepto', w: 3.4 }, { h: 'Corte actual', w: 1.5, align: 'right' }, { h: 'Corte anterior', w: 1.5, align: 'right' }, { h: 'Diferencia', w: 1.4, align: 'right' }], [
+      { cells: ['Ventas netas', F(t.vNeto), F(tp.vNeto), signo(t.vNeto - tp.vNeto)] },
+      { cells: ['IVA débito', F(t.debito), F(tp.debito), signo(t.debito - tp.debito)] },
+      { cells: ['Compras afectas netas', F(t.cNeto), F(tp.cNeto), signo(t.cNeto - tp.cNeto)] },
+      { cells: ['IVA crédito', F(t.credito), F(tp.credito), signo(t.credito - tp.credito)] },
+      { cells: ['IVA por pagar', F(t.iva), F(tp.iva), signo(t.iva - tp.iva)] },
+      { cells: ['PPM', F(t.ppm), F(tp.ppm), signo(t.ppm - tp.ppm)] },
+      { style: 'tot', cells: ['Total F29', F(t.f29), F(tp.f29), signo(t.f29 - tp.f29)] },
+    ]);
+    lugar(14);
+    pdf.text(M, y, `Documentos de compra: ${t.docs} (antes ${tp.docs}) · proveedores: ${t.provs} (antes ${tp.provs}).`, { size: 7.5, color: g });
+    y += 14;
+  }
+
+  titulo('4. Proveedores por participación en las compras');
+  const filas = prov.lista.slice(0, 12).map(x => ({ cells: [x.razon || rutFmt(x.rut), F(x.total), x.pct.toFixed(2).replace('.', ',') + '%', String(x.docs)] }));
+  const resto = prov.lista.slice(12);
+  if (resto.length) filas.push({ cells: [`Otros ${resto.length} proveedores`, F(resto.reduce((s, x) => s + x.total, 0)), resto.reduce((s, x) => s + x.pct, 0).toFixed(2).replace('.', ',') + '%', String(resto.reduce((s, x) => s + x.docs, 0))] });
+  filas.push({ style: 'tot', cells: ['Total general', F(prov.total), '100,00%', String(prov.lista.reduce((s, x) => s + x.docs, 0))] });
+  tabla([{ h: 'Razón social', w: 4 }, { h: 'Monto total', w: 1.5, align: 'right' }, { h: '%', w: 1, align: 'right' }, { h: 'Doc.', w: .8, align: 'right' }], filas);
+
+  // Nota de responsabilidad
+  lugar(40);
+  let lin = '';
+  const size = 6.4;
+  for (const w of String(AVISO_INFORME).split(/\s+/)) {
+    const prueba = lin ? lin + ' ' + w : w;
+    if (pdf.tw(prueba, size, 0) > usable && lin) { pdf.text(M, y + size, lin, { size, color: g }); y += size + 2.4; lin = w; lugar(12); }
+    else lin = prueba;
+  }
+  if (lin) { pdf.text(M, y + size, lin, { size, color: g }); y += size + 2.4; }
+
+  const n = pdf.pages.length;
+  pdf.pages.forEach((pg, i) => {
+    pdf.c = pg;
+    pdf.text(M, pdf.H - M + 8, `Emitido el ${fd(hoy())} con Partida Doble`, { size: 6.5, color: g });
+    pdf.text(pdf.W - M, pdf.H - M + 8, `Página ${i + 1} de ${n}`, { size: 6.5, align: 'right', color: g });
+  });
+  return { bytes: pdf.out(), nombre: `informe_semanal_${rutClean(e.rut)}_${fecha}.pdf` };
 }
