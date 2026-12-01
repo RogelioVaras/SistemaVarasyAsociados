@@ -250,6 +250,7 @@ const CONFIRM={
  delLiq:async tid=>{const ym=ymSel();chkBloq(ym);const doc=clone(S.remu[ym]||{});const ol=(doc.liqs||[]).find(l=>l.tid===tid);if(ol)await audit('eliminar','Liquidación',`${ol.nombre} · ${perTxt()}`,`líquido ${fmt(ol.c.liq)}`,null);doc.liqs=(doc.liqs||[]).filter(l=>l.tid!==tid);await putE(`remu/${ym}`,doc)},
  delRegla:async x=>{const [k,rut]=x.split(':');await guardarRegla(k,rut,null);toast('Regla quitada')},
  delMiembro:async uid=>{await quitarMiembro(S.empId,uid)},
+ invDel:async email=>{await cancelarInvitacion(S.empId,email)},
  delMov:async id=>{const m=movsTodos().find(x=>x.id===id);if(!m)return;if(S.sel.mov===id)S.sel.mov=null;await putMovs(m._ym,o=>{o.movs=o.movs.filter(y=>y.id!==id)})}
 };
 

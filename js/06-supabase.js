@@ -73,19 +73,36 @@ async function cargarMiembros(empId){S.miembros=S.miembros||{};const {data,error
  const ids=data.map(m=>m.user_id);const {data:pf}=ids.length?await SB.client.from('perfiles').select('user_id,nombre,email').in('user_id',ids):{data:[]};const mp=Object.fromEntries((pf||[]).map(p=>[p.user_id,p]));
  S.miembros[empId]={lista:data.map(m=>({...m,nombre:(mp[m.user_id]||{}).nombre||'',email:(mp[m.user_id]||{}).email||''}))};render()}
 async function invitarMiembro(empId,email,rol){const {data,error}=await SB.client.rpc('invitar_miembro',{p_empresa:empId,p_email:email,p_rol:rol});if(error){toast(error.message,'err');return}
- if(data==='no_registrado'){toast('Esa persona aún no tiene cuenta. Pídele que se registre en la app con ese correo y vuelve a invitarla.','err');return}toast('Acceso actualizado');await cargarMiembros(empId)}
+ if(data==='invitado')toast('Invitación creada. La persona entra a la página, aprieta "Crear una cuenta" y usa ese mismo correo. Vence en 7 días.');
+ else toast('Acceso actualizado');
+ await cargarMiembros(empId);await cargarInvitaciones(empId)}
+async function cargarInvitaciones(empId){S.invitaciones=S.invitaciones||{};const {data,error}=await SB.client.rpc('invitaciones_de',{p_empresa:empId});
+ S.invitaciones[empId]=error?{error:error.message}:{lista:data||[]};render()}
+async function cancelarInvitacion(empId,email){const {error}=await SB.client.rpc('cancelar_invitacion',{p_empresa:empId,p_email:email});if(error){toast(error.message,'err');return}toast('Invitación cancelada');await cargarInvitaciones(empId)}
+/* La cuenta de una persona invitada la crea la función "invitar-cuenta" de Supabase, que
+   comprueba la invitación pendiente antes de crear el usuario. La clave de servicio nunca
+   llega al navegador; aquí solo se llama a la función y se muestra su respuesta. */
+async function crearCuentaInvitada(email,password,nombre){let r=null,err=null;
+ try{const res=await SB.client.functions.invoke('invitar-cuenta',{body:{email,password,nombre}});r=res.data;err=res.error}catch(e){err=e}
+ if(err){let m='No se pudo crear la cuenta. Revisa tu conexión e inténtalo de nuevo.';
+  try{const j=await err.context.json();if(j&&j.mensaje)m=j.mensaje}catch(e){}return{ok:false,mensaje:m}}
+ if(!r||r.ok!==true)return{ok:false,mensaje:(r&&r.mensaje)||'No se pudo crear la cuenta.'};
+ return{ok:true}}
 async function quitarMiembro(empId,userId){const {error}=await SB.client.rpc('quitar_miembro',{p_empresa:empId,p_user:userId});if(error){toast(error.message,'err');return}toast('Acceso quitado');await cargarMiembros(empId)}
 const ROLES={dueno:'Dueño',editor:'Editor (registra)',lector:'Lector (solo ve)'};
 function vAccesos(){const e=emp();if(S.backend!=='supabase'||!e)return'';const m=(S.miembros||{})[e.id];if(!m){setTimeout(()=>cargarMiembros(e.id),0);return''}
  if(m.error)return `<div class="note warn">No se pudieron leer los accesos: ${esc(m.error)}</div>`;const f=S.f.inv||{email:'',rol:'editor'};const dueno=S.rol==='dueno';
+ const inv=(S.invitaciones||{})[e.id];if(dueno&&!inv)setTimeout(()=>cargarInvitaciones(e.id),0);
+ const pend=dueno&&inv&&inv.lista?inv.lista:[];
  return `<div class="sheet"><div class="sheet-h"><h2>Accesos a ${esc(e.razon)}</h2><span class="sub">Quién puede ver o registrar en esta empresa</span></div>
  <div class="scroll"><table><thead><tr><th>Persona</th><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody>${m.lista.map(x=>`<tr><td>${esc(x.nombre||'—')}${x.user_id===S.uid?' <span class="pill">Tú</span>':''}</td><td class="c">${esc(x.email)}</td><td>${dueno&&x.user_id!==S.uid?`<select id="rol-${x.user_id}" data-save="rol" data-email="${esc(x.email)}">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${x.rol===k?'selected':''}>${t}</option>`).join('')}</select>`:esc(ROLES[x.rol]||x.rol)}</td><td>${dueno&&x.user_id!==S.uid?confirmBtn('delMiembro:'+x.user_id,'Quitar'):''}</td></tr>`).join('')}</tbody></table></div>
+ ${pend.length?`<div class="sheet-b" style="border-top:1px solid var(--line)"><div class="sheet-h" style="margin:0"><h2>Invitaciones pendientes</h2><span class="sub">Correos invitados que todavía no crean su cuenta</span></div>
+  <div class="scroll"><table><thead><tr><th>Correo</th><th>Rol</th><th>Vence</th><th></th></tr></thead><tbody>${pend.map(x=>`<tr><td class="c">${esc(x.email)}</td><td>${esc(ROLES[x.rol]||x.rol)}</td><td class="c">${esc(fd(String(x.expira||'').slice(0,10)))}</td><td>${confirmBtn('invDel:'+x.email,'Cancelar')}</td></tr>`).join('')}</tbody></table></div></div>`:''}
  ${dueno?`<div class="sheet-b"><div class="form"><label class="wide">Correo de la persona<input id="inv-email" type="email" data-f="inv.email" value="${esc(f.email)}" placeholder="persona@correo.cl"></label><label>Rol<select id="inv-rol" data-f="inv.rol">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${f.rol===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
- <div class="row" style="margin-top:10px"><button class="btn" data-act="inv-add">Dar acceso</button><span class="muted">La persona debe crear su cuenta en la app antes de que la invites.</span></div></div>`:''}</div>`}
+ <div class="row" style="margin-top:10px"><button class="btn" data-act="inv-add">Dar acceso</button><span class="muted">Si el correo aún no tiene cuenta, queda la invitación pendiente y la persona la crea desde la pantalla de ingreso con ese mismo correo.</span></div></div>`:''}</div>`}
 
 /* ---- Pantalla de ingreso ---- */
 function mostrarLogin(msg){const el=document.getElementById('login');el.hidden=false;document.querySelector('.app').hidden=true;
- if(!registroAbierto())S.loginModo='ingreso';
  el.innerHTML=`<div class="login-card"><div class="brand"><div class="brand-mark">D|H</div><div><b>Partida Doble</b><small>Contabilidad multiempresa</small></div></div>
  <h1>${S.loginModo==='registro'?'Crear cuenta':'Ingresar'}</h1>${msg?`<div class="note ${msg.ok?'':'warn'}">${esc(msg.t)}</div>`:''}
  <form id="login-form" class="form" style="grid-template-columns:1fr">
@@ -93,15 +110,17 @@ function mostrarLogin(msg){const el=document.getElementById('login');el.hidden=f
  <label>Correo<input id="lg-email" type="email" autocomplete="email" required></label>
  <label>Contraseña<input id="lg-pass" type="password" autocomplete="${S.loginModo==='registro'?'new-password':'current-password'}" minlength="8" required></label>
  <button class="btn pri" type="submit">${S.loginModo==='registro'?'Crear cuenta':'Ingresar'}</button></form>
- <div class="row" style="justify-content:space-between;margin-top:12px">${registroAbierto()?`<button class="btn ghost sm" id="lg-modo" type="button">${S.loginModo==='registro'?'Ya tengo cuenta':'Crear una cuenta'}</button>`:''}${S.loginModo==='registro'?'':'<button class="btn ghost sm" id="lg-olvido" type="button">Olvidé mi contraseña</button>'}</div>
- ${registroAbierto()?'':'<div class="note" style="margin-top:12px">Las cuentas las crea quien administra el sistema. Si necesitas acceso, pídelo a tu contador.</div>'}</div>`;
+ <div class="row" style="justify-content:space-between;margin-top:12px"><button class="btn ghost sm" id="lg-modo" type="button">${S.loginModo==='registro'?'Ya tengo cuenta':'Crear una cuenta'}</button>${S.loginModo==='registro'?'':'<button class="btn ghost sm" id="lg-olvido" type="button">Olvidé mi contraseña</button>'}</div>
+ ${registroAbierto()?'':'<div class="note" style="margin-top:12px">Las cuentas las crea quien administra el sistema. Si te invitaron, aprieta «Crear una cuenta» con el correo invitado.</div>'}</div>`;
  const mb=document.getElementById('lg-modo');if(mb)mb.onclick=()=>{S.loginModo=S.loginModo==='registro'?'ingreso':'registro';mostrarLogin()};
  const ol=document.getElementById('lg-olvido');if(ol)ol.onclick=async()=>{const em=document.getElementById('lg-email').value.trim();if(!em){mostrarLogin({t:'Escribe tu correo y vuelve a presionar “Olvidé mi contraseña”.'});return}
   const {error}=await SB.client.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});mostrarLogin(error?{t:error.message}:{ok:1,t:'Te enviamos un correo para cambiar la contraseña.'})};
  document.getElementById('login-form').onsubmit=async ev=>{ev.preventDefault();const em=document.getElementById('lg-email').value.trim(),pw=document.getElementById('lg-pass').value;
-  if(S.loginModo==='registro'){if(!registroAbierto()){S.loginModo='ingreso';mostrarLogin({t:'Las cuentas las crea quien administra el sistema. Pídele acceso a tu contador.'});return}
-  const nombre=document.getElementById('lg-nombre').value.trim();const {data,error}=await SB.client.auth.signUp({email:em,password:pw,options:{data:{nombre}}});
-   if(error){mostrarLogin({t:error.message});return}if(!data.session){S.loginModo='ingreso';mostrarLogin({ok:1,t:'Cuenta creada. Revisa tu correo para confirmarla y luego ingresa.'});return}}
-  else{const {error}=await SB.client.auth.signInWithPassword({email:em,password:pw});if(error){mostrarLogin({t:error.message==='Invalid login credentials'?'Correo o contraseña incorrectos.':error.message});return}}
+  if(S.loginModo==='registro'){const nombre=document.getElementById('lg-nombre').value.trim();
+   if(!registroAbierto()){const r=await crearCuentaInvitada(em,pw,nombre);if(!r.ok){mostrarLogin({t:r.mensaje});return}}
+   else{const {data,error}=await SB.client.auth.signUp({email:em,password:pw,options:{data:{nombre}}});
+    if(error){mostrarLogin({t:error.message});return}if(!data.session){S.loginModo='ingreso';mostrarLogin({ok:1,t:'Cuenta creada. Revisa tu correo para confirmarla y luego ingresa.'});return}}}
+  const {error}=await SB.client.auth.signInWithPassword({email:em,password:pw});
+  if(error){mostrarLogin({t:error.message==='Invalid login credentials'?'Correo o contraseña incorrectos.':error.message});return}
   location.reload()}}
 async function salir(){await SB.client.auth.signOut();location.reload()}
