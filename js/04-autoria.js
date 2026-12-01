@@ -1,7 +1,9 @@
 /* Partida Doble · Autoría de registros: quién creó y modificó cada documento. */
 /* ============ Autoría ============ */
 const NEED=new Set();
-const quien=id=>{if(!id)return'';NEED.add(id);return S.names[id]||(id===S.uid?'Tú':'Otro usuario')};
+const quien=id=>{if(!id)return'';NEED.add(id);return S.names[id]||(id===S.uid?'Tú':'Otro usuario')}
+/* Nombre del usuario actual, para firmar la bitácora en el momento del cambio. */
+const nombreActual=()=>{const n=(S.names&&S.names[S.uid])||'';return n||S.email||''};
 function sello(prev){const now=new Date().toISOString();const o={};const cp=prev&&prev.creadoPor!==undefined?prev.creadoPor:S.uid;const cr=prev&&prev.creado?prev.creado:now;
  if(cp)o.creadoPor=cp;o.creado=cr;if(S.uid)o.modPor=S.uid;o.mod=now;return o}
 function autorTxt(x){if(!x||!x.creado)return'';const c=x.creadoPor?quien(x.creadoPor):'';let t=c?`Registró ${esc(c)} el ${fd(x.creado.slice(0,10))}`:`Registrado el ${fd(x.creado.slice(0,10))}`;

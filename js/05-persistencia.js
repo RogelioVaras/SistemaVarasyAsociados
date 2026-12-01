@@ -31,7 +31,7 @@ async function saveEmp(patch){const e=clone(emp());if(!e)return;const prev=clone
  for(const k of Object.keys(patch)){if(JSON.stringify(prev[k])===JSON.stringify(patch[k]))continue;const simple=v=>v==null||typeof v!=='object'?String(v??'—'):'';await audit('modificar','Empresa',AUD_K[k]||k,simple(prev[k]),simple(patch[k]))}}
 const sumA=a=>a?`${fd(a.fecha)} · ${a.glosa} · ${fmt(sum(a.lineas||[],l=>l.debe))} · `+(a.lineas||[]).map(l=>`${l.cuenta} ${l.debe?'D':'H'} ${fmt(l.debe||l.haber)}`).join('; '):'';
 const sumD=d=>d?`${CORTO[d.tipo]||d.tipo} ${d.folio} · ${fd(d.fecha)} · ${d.razon||rutFmt(d.rut)} · total ${fmt(d.total)} · cuenta ${d.cuenta}`:'';
-async function audit(accion,tipo,ref,antes,despues){if(!S.empId||S.ro)return;try{const ym=hoy().slice(0,7);const e={t:new Date().toISOString(),...(S.uid?{u:S.uid}:{}),accion,tipo,ref:String(ref||'').slice(0,200),...(antes?{antes:String(antes).slice(0,600)}:{}),...(despues?{despues:String(despues).slice(0,600)}:{})};
+async function audit(accion,tipo,ref,antes,despues){if(!S.empId||S.ro)return;try{const ym=hoy().slice(0,7);const nom=nombreActual();const e={t:new Date().toISOString(),...(S.uid?{u:S.uid}:{}),...(nom?{un:nom}:{}),accion,tipo,ref:String(ref||'').slice(0,200),...(antes?{antes:String(antes).slice(0,600)}:{}),...(despues?{despues:String(despues).slice(0,600)}:{})};
  const key=parteLibre(k=>S.audit[k],Object.keys(S.audit),ym,bytes(e));const n=clone(S.audit[key]||{log:[]});n.log=n.log||[];n.log.push(e);await putE(`audit/${key}`,n)}catch(err){}}
 
 let unsubs=[];
