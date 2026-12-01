@@ -225,7 +225,9 @@ const A={
   if(!ed.glosa.trim()||L.length<2){toast('Escribe una glosa y al menos dos cuentas para guardar la plantilla.','err');return}
   const pl=clone((emp()||{}).plantillas||[]);pl.push({id:uid(),nombre:ed.glosa.trim(),tipo:ed.tipo,glosa:ed.glosa.trim(),lineas:L});await saveEmp({plantillas:pl});toast('Plantilla guardada')},
  'salir':()=>salir(),
- 'inv-add':async()=>{const f=S.f.inv||{};if(!/^\S+@\S+\.\S+$/.test(f.email||'')){toast('Escribe un correo válido.','err');return}await invitarMiembro(S.empId,f.email.trim(),f.rol||'editor');S.f.inv={email:'',rol:f.rol||'editor'}},
+ 'inv-add':async()=>{const f=S.f.inv||{};if(!/^\S+@\S+\.\S+$/.test(f.email||'')){toast('Escribe un correo válido.','err');return}
+   const rol=RANGO_ROL[f.rol]&&RANGO_ROL[f.rol]<=(RANGO_ROL[S.rol]||1)?f.rol:'lector';
+   await invitarMiembro(S.empId,f.email.trim(),rol);S.f.inv={email:'',rol:rol}},
  'csv':t=>exportar(t.dataset.what),
  'pdf':t=>exportPDF(t.dataset.what,t.dataset.id)
 };
