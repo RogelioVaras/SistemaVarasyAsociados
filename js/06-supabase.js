@@ -52,11 +52,11 @@ function crearDbSupabase(sb,uid){
     if(ins.error.code==='23505'){const upd=await tabla().update(row).eq('path',path);if(upd.error)throw sbErr(upd.error);return}
     throw sbErr(ins.error)},
    delete:async()=>{const {error}=await tabla().delete().eq('path',path);if(error)throw sbErr(error)},
-   onSnapshot(next,err){let vivo=true;const cargar=()=>leerDoc(path).then(s=>{if(vivo)next(s)}).catch(e=>{if(vivo&&err)err(e)});cargar();const off=escuchar({campo:'path',valor:path},cargar);return()=>{vivo=false;off()}}
+   onSnapshot(next,err){let vivo=true;const cargar=()=>leerDoc(path).then(s=>{if(vivo){try{next(s)}catch(e){console.error(e)}}}).catch(e=>{if(vivo&&err)err(e)});cargar();const off=escuchar({campo:'path',valor:path},cargar);return()=>{vivo=false;off()}}
   }),
   collection:path=>({
    get:()=>leerColeccion(path),
-   onSnapshot(next,err){let vivo=true;const cargar=()=>leerColeccion(path).then(s=>{if(vivo)next(s)}).catch(e=>{if(vivo&&err)err(e)});cargar();const off=escuchar({campo:'parent',valor:path},cargar);return()=>{vivo=false;off()}}
+   onSnapshot(next,err){let vivo=true;const cargar=()=>leerColeccion(path).then(s=>{if(vivo){try{next(s)}catch(e){console.error(e)}}}).catch(e=>{if(vivo&&err)err(e)});cargar();const off=escuchar({campo:'parent',valor:path},cargar);return()=>{vivo=false;off()}}
   })
  }}
 

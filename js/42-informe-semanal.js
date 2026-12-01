@@ -84,7 +84,7 @@ function semTotales(doc) {
 /* Ranking de proveedores por monto documentado (la nota de crédito rebaja). */
 function semProveedores(doc) {
   const m = new Map();
-  for (const x of (doc.compras || [])) {
+  for (const x of ((doc && doc.compras) || [])) {
     const k = x.rut || norm(x.razon);
     const o = m.get(k) || { rut: x.rut, razon: x.razon, total: 0, docs: 0 };
     o.total += SEM_SGN(x.tipo) * ((+x.total || 0) + (+x.otros || 0));
