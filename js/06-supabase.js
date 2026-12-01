@@ -72,6 +72,13 @@ function aplicarRol(empId,reintento){if(S.backend!=='supabase')return;const r=SB
 async function cargarMiembros(empId){S.miembros=S.miembros||{};const {data,error}=await SB.client.from('miembros').select('user_id,rol').eq('empresa_id',empId);if(error){S.miembros[empId]={error:error.message};render();return}
  const ids=data.map(m=>m.user_id);const {data:pf}=ids.length?await SB.client.from('perfiles').select('user_id,nombre,email').in('user_id',ids):{data:[]};const mp=Object.fromEntries((pf||[]).map(p=>[p.user_id,p]));
  S.miembros[empId]={lista:data.map(m=>({...m,nombre:(mp[m.user_id]||{}).nombre||'',email:(mp[m.user_id]||{}).email||''}))};render()}
+/* Trae del padrón del SII (vía la función datos-sii) los datos de una empresa por RUT. */
+async function datosSii(rut){let r=null,err=null;
+ try{const res=await SB.client.functions.invoke('datos-sii',{body:{rut}});r=res.data;err=res.error}catch(e){err=e}
+ if(err){try{const j=await err.context.json();if(j&&j.mensaje)return{ok:false,mensaje:j.mensaje}}catch(e){}
+  return{ok:false,mensaje:'No se pudo consultar el SII. Revisa la conexión e inténtalo de nuevo.'}}
+ if(!r||r.ok!==true)return{ok:false,mensaje:(r&&r.mensaje)||'No se pudo consultar el SII.'};
+ return{ok:true,datos:r.datos||{}}}
 async function enviarInvitacion(empId,email){let r=null,err=null;
  try{const res=await SB.client.functions.invoke('enviar-invitacion',{body:{empresaId:empId,email}});r=res.data;err=res.error}catch(e){err=e}
  if(err){try{const j=await err.context.json();if(j&&j.mensaje)return{ok:false,mensaje:j.mensaje}}catch(e){}

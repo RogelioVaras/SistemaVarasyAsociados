@@ -35,8 +35,20 @@ const autoRutDoc=(kind,input)=>autoRut(input,{f:kind,msg:'df-rut-msg',map:[['df-
 const A={
  /* Abre o cierra una sección del menú lateral (General, Registros, Impuestos, …). */
  nav:(el)=>{const g=el.dataset.g;const st=navEst();st[g]=!navAbierto(g);lsSet('pd.nav',JSON.stringify(st));renderNav()},
- 'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:''}},
- 'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e)}},
+ 'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:'',_sii:''}},
+ 'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e),_sii:''}},
+ 'emp-sii':async()=>{const f=S.f.emp||{};const rut=String(f.rut||'').trim();
+   if(!rutOk(rut)){toast('Escribe el RUT completo, con dígito verificador, antes de consultar.','err');return}
+   f._sii='Consultando al SII…';render();
+   const r=await datosSii(rut);
+   if(!r.ok){f._sii=r.mensaje;render();toast(r.mensaje,'err');return}
+   const d=r.datos||{};
+   if(d.razon)f.razon=d.razon;
+   if(d.giro)f.giro=d.giro;
+   if(d.comuna)f.comuna=d.comuna;
+   if(d.inicio)f.inicio=d.inicio;
+   f._sii='Datos traídos del SII'+(d.afectoIva?' · afecta a IVA':' · exenta de IVA')+(d.trabajadores?` · ${d.trabajadores} trabajadores`:'');
+   render();toast('Datos del SII cargados: revisa y completa lo que falte')},
  'emp-cancel':()=>{S.f.emp=null},
  'emp-save':async()=>{const f=S.f.emp;if(!rutOk(f.rut)){toast('El RUT no es válido. Revisa el dígito verificador.','err');return}if(!String(f.razon||'').trim()){toast('Falta la razón social.','err');return}
   const dup=S.emps.find(e=>rutClean(e.rut)===rutClean(f.rut)&&e.id!==f.id);if(dup){toast('Ya existe una empresa con ese RUT.','err');return}

@@ -32,7 +32,7 @@ function vResumen(){const e=emp();if(!e)return head('Resumen','')+noEmp();if(!re
 
 function vEmpresas(){const f=S.f.emp;
  const form=f?`<div class="sheet"><div class="sheet-h"><h2>${f.id?'Editar empresa':'Nueva empresa'}</h2></div><div class="sheet-b"><div class="form">
-  <label>RUT<input id="emp-rut" data-f="emp.rut" value="${esc(f.rut)}" placeholder="76.123.456-7" autocomplete="off"><span id="emp-rut-msg" style="text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;min-height:15px;color:var(--muted)"></span></label>
+  <label>RUT<input id="emp-rut" data-f="emp.rut" value="${esc(f.rut)}" placeholder="76.123.456-7" autocomplete="off"><span id="emp-rut-msg" style="text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;min-height:15px;color:var(--muted)">${esc(f._sii||'')}</span>${S.backend==='supabase'?`<button class="btn sm ghost" data-act="emp-sii" style="align-self:flex-start;margin-top:6px">Traer datos del SII</button>`:''}</label>
   <label class="wide">Razón social<input id="emp-razon" data-f="emp.razon" value="${esc(f.razon)}"></label>
   <label class="wide">Giro<input id="emp-giro" data-f="emp.giro" value="${esc(f.giro)}"></label>
   <label class="wide">Dirección<input id="emp-dir" data-f="emp.direccion" value="${esc(f.direccion)}"></label>
