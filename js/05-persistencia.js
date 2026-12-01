@@ -36,11 +36,14 @@ async function audit(accion,tipo,ref,antes,despues){if(!S.empId||S.ro)return;try
 
 let unsubs=[];
 const KINDS=['diario','rcv','banco','renta','remu','audit'];
-function subEmpresa(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];KINDS.forEach(k=>S[k]={});inval();S.ed=null;S.sel={mov:null,lin:null};S.ccRut=null;S.f={};aplicarRol(S.empId);
+/* Colecciones que se cargan igual pero no bloquean las pantallas mientras llegan. */
+const EXTRA=['semanal'];
+function subEmpresa(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];KINDS.concat(EXTRA).forEach(k=>S[k]={});inval();S.ed=null;S.sel={mov:null,lin:null};S.ccRut=null;S.f={};aplicarRol(S.empId);
  if(!S.empId){render();return}
- if(!S.db){KINDS.forEach(k=>{S[k]=S.local?Object.fromEntries(lsDocs(`empresas/${S.empId}/${k}/`)):{};S.loaded[k]=true});inval();render();return}
+ if(!S.db){KINDS.concat(EXTRA).forEach(k=>{S[k]=S.local?Object.fromEntries(lsDocs(`empresas/${S.empId}/${k}/`)):{};S.loaded[k]=true});inval();render();return}
  KINDS.forEach(k=>S.loaded[k]=false);const id=S.empId;
  for(const k of KINDS){unsubs.push(S.db.collection(`empresas/${id}/${k}`).onSnapshot(snap=>{if(S.empId!==id)return;const m={};snap.docs.forEach(d=>{m[d.id]=d.data()});S[k]=m;S.loaded[k]=true;inval();render()},err=>{toast('Se perdió la conexión con los datos. Recarga la página.','err')}))}
+ for(const k of EXTRA){unsubs.push(S.db.collection(`empresas/${id}/${k}`).onSnapshot(snap=>{if(S.empId!==id)return;const m={};snap.docs.forEach(d=>{m[d.id]=d.data()});S[k]=m;S.loaded[k]=true;inval();render()},()=>{S.loaded[k]=true;render()}))}
  render()}
 function selectEmp(id){S.empId=id;lsSet('pd.emp',id||'');subEmpresa()}
 

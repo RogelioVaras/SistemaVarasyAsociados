@@ -49,6 +49,20 @@ const A={
    if(d.inicio)f.inicio=d.inicio;
    f._sii='Datos del SII · '+(d.persona?'persona natural':'empresa')+(d.conInicio===false?' sin inicio de actividades':'')+' · '+(d.afectoIva?'afecta a IVA':'exenta de IVA')+(d.trabajadores?` · ${d.trabajadores} trabajadores`:'')+(d.cumple?` · obligación tributaria: ${d.cumple}`:'');
    render();toast('Datos del SII cargados: revisa y completa lo que falte')},
+ 'sem-comp':async()=>{const f=S.f.sem||{};if(!f.fecha){toast('Elige la fecha de corte.','err');return}
+   const el=document.getElementById('sem-comp-txt');const texto=((el&&el.value)||'').trim()||(S.imp.semcompras||'');
+   if(!texto.trim()){toast('Sube o pega el Registro de Compras del SII.','err');return}
+   const r=semCompras(texto);if(r.error){toast(r.error,'err');return}
+   await semGuardarCorte(f.fecha,{compras:r.docs,tasaPPM:+f.tasa||SEM_TASA_DEF});
+   S.imp.semcompras='';if(el)el.value='';
+   toast(`${r.docs.length} documentos de compra en el corte ${fd(f.fecha)}`);render()},
+ 'sem-vent':async()=>{const f=S.f.sem||{};if(!f.fecha){toast('Elige la fecha de corte.','err');return}
+   const el=document.getElementById('sem-vent-txt');const texto=((el&&el.value)||'').trim()||(S.imp.semventas||'');
+   if(!texto.trim()){toast('Sube o pega el Resumen de Ventas del SII.','err');return}
+   const r=semVentas(texto);if(r.error){toast(r.error,'err');return}
+   await semGuardarCorte(f.fecha,{ventas:r.filas,tasaPPM:+f.tasa||SEM_TASA_DEF});
+   S.imp.semventas='';if(el)el.value='';
+   toast(`Ventas del corte ${fd(f.fecha)} cargadas`);render()},
  'emp-cancel':()=>{S.f.emp=null},
  'emp-save':async()=>{const f=S.f.emp;if(!rutOk(f.rut)){toast('El RUT no es válido. Revisa el dígito verificador.','err');return}if(!String(f.razon||'').trim()){toast('Falta la razón social.','err');return}
   const dup=S.emps.find(e=>rutClean(e.rut)===rutClean(f.rut)&&e.id!==f.id);if(dup){toast('Ya existe una empresa con ese RUT.','err');return}
@@ -265,6 +279,7 @@ const CONFIRM={
  delRegla:async x=>{const [k,rut]=x.split(':');await guardarRegla(k,rut,null);toast('Regla quitada')},
  delMiembro:async uid=>{await quitarMiembro(S.empId,uid)},
  invDel:async email=>{await cancelarInvitacion(S.empId,email)},
+ semDel:async fecha=>{await del(ep('semanal/'+fecha));toast('Corte eliminado')},
  'inv-mail':async t=>{const r=await enviarInvitacion(S.empId,t.dataset.email);toast(r.ok?'Correo enviado a '+t.dataset.email:'No se pudo enviar: '+r.mensaje,r.ok?'':'err')},
  delMov:async id=>{const m=movsTodos().find(x=>x.id===id);if(!m)return;if(S.sel.mov===id)S.sel.mov=null;await putMovs(m._ym,o=>{o.movs=o.movs.filter(y=>y.id!==id)})}
 };
