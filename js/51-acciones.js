@@ -101,6 +101,45 @@ const A={
    await guardarSiiEmp(f.id,sii);
    f.sii=sii;f._siiMsg='Credenciales SII guardadas cifradas';
    toast('Credenciales SII guardadas cifradas');render()},
+ /* Abre o cierra la configuración del envío programado en Informes guardados. */
+ 'inf-envio-cfg':()=>{const f=S.f.sem||(S.f.sem={});f.envOpen=!f.envOpen},
+ /* Envía por correo un informe guardado (el PDF se arma aquí y viaja a la función de Supabase). */
+ 'inf-mail':async t=>{const e=emp();if(!e)return;const clave=t&&t.dataset?t.dataset.id:'';const doc=(S.semanal||{})[clave];
+   if(!doc){toast('No encontré ese informe guardado.','err');return}
+   if(!correoListo()){toast('Inicia sesión en la nube para enviar correos.','err');return}
+   const ev=semEnvioCfg(e);const f=S.f.sem||(S.f.sem={});
+   if(!f.env)f.env={email:ev.email,periodicidad:ev.periodicidad,dia:ev.dia};
+   const para=String(f.env.email||ev.email||'').trim().toLowerCase();
+   if(!emailOk(para)){f.envOpen=true;render();toast('Escribe el correo de destino en la programación y vuelve a presionar Enviar por correo.','err');return}
+   const r=repSemanalPDF(clave);if(!r){toast('No hay datos en ese informe.','err');return}
+   const tt=semTotales(doc);
+   if(t)t.disabled=true;
+   try{
+     let res;try{res=await SB.client.functions.invoke('enviar-informe-iva',{body:{accion:'enviar',empresaId:e.id,clave,para,pdf:bytesB64(r.bytes),filename:r.nombre,etiqueta:semEtiqueta(clave),resumen:{debito:tt.debito,credito:tt.credito,remAnt:tt.remAnt,iva:tt.iva,rem:tt.rem,ppm:tt.ppm,f29:tt.f29,tasa:tt.tasa}}})}
+     catch(err){throw new Error('No se pudo contactar el servicio de correo. Revisa la conexión.')}
+     const {data,error}=res||{};
+     if(error){let j=null;try{j=await error.context.json()}catch(x){};throw new Error((j&&j.mensaje)||error.message||'El servicio de correo rechazó el envío.')}
+     if(!data||!data.ok)throw new Error((data&&data.mensaje)||'No se pudo enviar el informe.');
+     toast('Informe enviado a '+para);
+     try{await audit('enviar','Informe de IVA',semEtiqueta(clave),null,'correo a '+para)}catch(x){}
+   }catch(err){toast(err&&err.message?err.message:'No se pudo enviar el informe.','err')}
+   finally{if(t)t.disabled=false}
+ },
+ /* Guarda en la empresa la programación del envío (periodicidad, día y correo). */
+ 'inf-envio-save':async()=>{const e=emp();if(!e)return;
+   if(S.ro){toast('Tu rol es Lector: no puedes programar envíos.','err');return}
+   const f=S.f.sem||{};const env=f.env||{};
+   const para=String(env.email||'').trim().toLowerCase();
+   if(!emailOk(para)){toast('Escribe un correo de destino válido.','err');return}
+   const per=SEM_ENV_PER.some(x=>x[0]===env.periodicidad)?env.periodicidad:'semanal';
+   let dia=Math.round(+env.dia||1);
+   dia=per==='semanal'?Math.min(7,Math.max(1,dia)):per==='quincenal'?Math.min(15,Math.max(1,dia)):Math.min(28,Math.max(1,dia));
+   const prev=((e.informeIva||{}).envio)||{};
+   const envio={...prev,activo:true,periodicidad:per,dia,email:para,actualizado:new Date().toISOString()};
+   await saveEmp({informeIva:{...((e.informeIva||{})),envio}});
+   f.env={email:para,periodicidad:per,dia};f.envOpen=false;
+   toast('Envío programado: '+infEnvioTxt(envio));
+ },
  'emp-cancel':()=>{S.f.emp=null},
  'emp-save':async()=>{const f=S.f.emp;if(!rutOk(f.rut)){toast('El RUT no es válido. Revisa el dígito verificador.','err');return}if(!String(f.razon||'').trim()){toast('Falta la razón social.','err');return}
   const dup=S.emps.find(e=>rutClean(e.rut)===rutClean(f.rut)&&e.id!==f.id);if(dup){toast('Ya existe una empresa con ese RUT.','err');return}
@@ -324,6 +363,11 @@ const CONFIRM={
   const sii={guardado:false};await guardarSiiEmp(id,sii);
   if(f&&f.id===id){f.sii=sii;f.siiClave='';f._siiMsg='Credenciales SII borradas'}
   toast('Credenciales SII borradas')},
+ infEnvioQuitar:async()=>{const e=emp();if(!e)return;if(S.ro){toast('Tu rol es Lector: no puedes cambiar la programación.','err');return}
+  const prev=((e.informeIva||{}).envio)||{};
+  await saveEmp({informeIva:{...((e.informeIva||{})),envio:{...prev,activo:false,actualizado:new Date().toISOString()}}});
+  if(S.f.sem)S.f.sem.envOpen=false;
+  toast('Programación de envío quitada')},
  'inv-mail':async t=>{const r=await enviarInvitacion(S.empId,t.dataset.email);toast(r.ok?'Correo enviado a '+t.dataset.email:'No se pudo enviar: '+r.mensaje,r.ok?'':'err')},
  delMov:async id=>{const m=movsTodos().find(x=>x.id===id);if(!m)return;if(S.sel.mov===id)S.sel.mov=null;await putMovs(m._ym,o=>{o.movs=o.movs.filter(y=>y.id!==id)})}
 };

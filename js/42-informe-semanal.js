@@ -15,6 +15,29 @@ const semCfg = e => {
   };
 };
 
+/* ---- Envío por correo y programación ---- */
+const DIAS_SEM = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const SEM_ENV_PER = [['semanal', 'Semanal'], ['quincenal', 'Quincenal'], ['mensual', 'Mensual']];
+function semEnvioCfg(e) {
+  const ev = ((e || {}).informeIva || {}).envio || {};
+  const per = SEM_ENV_PER.some(x => x[0] === ev.periodicidad) ? ev.periodicidad : 'semanal';
+  const diaDef = per === 'semanal' ? 5 : per === 'quincenal' ? 1 : 5;
+  return { ...ev, activo: !!ev.activo, periodicidad: per, dia: Math.max(1, Math.round(+ev.dia || diaDef)), email: ev.email || '' };
+}
+function infEnvioTxt(ev) {
+  const per = ev.periodicidad || 'semanal';
+  const d = Math.max(1, Math.round(+ev.dia || 1));
+  if (per === 'semanal') return `Semanal, cada ${DIAS_SEM[Math.min(7, d) - 1]}`;
+  if (per === 'quincenal') { const d1 = Math.min(15, d); return `Quincenal, días ${d1} y ${d1 + 15} de cada mes`; }
+  return `Mensual, el día ${Math.min(28, d)} de cada mes (envía el mes anterior cerrado)`;
+}
+function infDiaOpciones(per, dia) {
+  const d = Math.max(1, Math.round(+dia || 1));
+  if (per === 'semanal') return DIAS_SEM.map((n, i) => `<option value="${i + 1}"${Math.min(7, d) === i + 1 ? ' selected' : ''}>${n}</option>`).join('');
+  if (per === 'quincenal') return Array.from({ length: 15 }, (_, i) => i + 1).map(x => `<option value="${x}"${Math.min(15, d) === x ? ' selected' : ''}>Día ${x} y día ${x + 15} de cada mes</option>`).join('');
+  return Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option value="${x}"${Math.min(28, d) === x ? ' selected' : ''}>Día ${x} de cada mes</option>`).join('');
+}
+
 /* ---- Lectura de los archivos del SII ---- */
 
 const semCol = (h, nombres) => {
@@ -228,6 +251,10 @@ function vInformeIva() {
   const prov = semProveedores(doc);
   const top = prov.lista.slice(0, 10);
   const sii = e.sii || {};
+  const envio = semEnvioCfg(e);
+  if (!f.env) f.env = { email: envio.email, periodicidad: envio.periodicidad, dia: envio.dia };
+  const envForm = f.env;
+  const diaPer = SEM_ENV_PER.some(x => x[0] === envForm.periodicidad) ? envForm.periodicidad : 'semanal';
   const siiTxt = sii.guardado
     ? `<span class="pill ok">SII conectado</span> <span class="muted">Usuario ${esc(sii.usuario || '')}. La Clave Tributaria está guardada cifrada.</span>`
     : `<span class="pill bad">SII sin credenciales</span> <span class="muted">Entra a <a href="#empresas">Administración → Empresas</a>, presiona <b>Editar</b> en esta empresa y guarda el usuario y la Clave Tributaria del SII.</span>`;
@@ -302,9 +329,16 @@ function vInformeIva() {
         ${doc && doc.ventas && doc.ventas.length ? `<span class="muted">${doc.ventas.length} línea(s) en el corte ${esc(semEtiqueta(clave))}</span>` : '<span class="muted">Sin ventas cargadas</span>'}</div></div></div></div>
      </details>
 
-     <div class="sheet"><div class="sheet-h"><h2>Informes guardados</h2><span class="sub">${cortes.length}</span></div>
+     <div class="sheet"><div class="sheet-h"><h2>Informes guardados</h2><div class="row"><span class="sub">${cortes.length}</span><button class="btn sm" data-act="inf-envio-cfg">${envio.activo ? 'Programación de envío' : 'Programar envíos'}</button></div></div>
+      ${envio.activo ? `<div class="note" style="margin:10px 12px 0">Envío programado: <b>${esc(infEnvioTxt(envio))}</b> a <b>${esc(envio.email)}</b>${envio.ultimo ? ` · último envío ${fd(envio.ultimo)}` : ' · todavía no se ha enviado'}${envio.ultimoEstado === 'error' ? ` · <span style="color:var(--bad)">último intento con error: ${esc(envio.ultimoError || 'sin detalle')}</span>` : ''}</div>` : ''}
+      ${f.envOpen ? `<div class="sheet-b" style="border-bottom:1px solid var(--line)"><div class="form">
+        <label>Correo de destino<input id="inf-env-email" type="email" data-f="sem.env.email" value="${esc(envForm.email || '')}" placeholder="cliente@correo.cl"></label>
+        <label>Periodicidad del envío<select id="inf-env-per" data-f="sem.env.periodicidad">${SEM_ENV_PER.map(([k, txt]) => `<option value="${k}"${diaPer === k ? ' selected' : ''}>${txt}</option>`).join('')}</select></label>
+        <label>Día del envío<select id="inf-env-dia" data-f="sem.env.dia">${infDiaOpciones(diaPer, envForm.dia)}</select></label>
+      </div><p class="muted" style="font-size:12.5px;margin:10px 0 0">El correo sale cerca de las 09:00, hora de Chile. En cada envío el sistema consulta el SII del período, actualiza el informe, lo guarda en esta lista y manda el PDF al correo indicado. Semanal y quincenal envían el mes en curso; mensual envía el mes anterior cerrado. El mismo correo se usa para el botón Enviar por correo.</p>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn pri" data-act="inf-envio-save">Guardar programación</button>${envio.activo ? confirmBtn('infEnvioQuitar', 'Quitar programación') : ''}<span class="muted">Semanal: un día de la semana. Quincenal: dos veces al mes. Mensual: el día elegido.</span></div></div>` : ''}
       ${cortes.length ? `<div class="scroll"><table><thead><tr><th>Período / corte</th><th class="n">Ventas netas</th><th class="n">Rem. anterior</th><th class="n">IVA por pagar</th><th class="n">PPM</th><th class="n">F29</th><th>Documentos</th><th></th></tr></thead><tbody>
-      ${cortes.slice().sort().reverse().map(k => { const x = semTotales(S.semanal[k]); return `<tr${k === clave ? ' class="picked"' : ''}><td class="c">${esc(semEtiqueta(k))}</td><td class="n">${fmt(x.vNeto)}</td><td class="n">${fmt(x.remAnt)}</td><td class="n">${fmt(x.iva)}</td><td class="n">${fmt(x.ppm)}</td><td class="n"><b>${fmt(x.f29)}</b></td><td class="n">${x.docs}</td><td><div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="pdf" data-what="semanal" data-id="${esc(k)}">PDF</button>${confirmBtn('semDel:' + k, 'Eliminar')}</div></td></tr>`; }).join('')}
+      ${cortes.slice().sort().reverse().map(k => { const x = semTotales(S.semanal[k]); return `<tr${k === clave ? ' class="picked"' : ''}><td class="c">${esc(semEtiqueta(k))}</td><td class="n">${fmt(x.vNeto)}</td><td class="n">${fmt(x.remAnt)}</td><td class="n">${fmt(x.iva)}</td><td class="n">${fmt(x.ppm)}</td><td class="n"><b>${fmt(x.f29)}</b></td><td class="n">${x.docs}</td><td><div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="inf-mail" data-id="${esc(k)}">Enviar por correo</button><button class="btn sm" data-act="pdf" data-what="semanal" data-id="${esc(k)}">PDF</button>${confirmBtn('semDel:' + k, 'Eliminar')}</div></td></tr>`; }).join('')}
       </tbody></table></div>` : '<div class="empty"><h3>Todavía no hay informes guardados</h3><p>Elige el período y presiona <b>Traer datos del SII</b>, o carga los archivos a mano.</p></div>'}</div>`;
 }
 

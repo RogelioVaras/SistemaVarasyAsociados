@@ -7,7 +7,10 @@ document.addEventListener('click',async e=>{const c=e.target.closest('[data-conf
  if(t.dataset.act==='nav'){try{fn(t,e)}catch(err){}return}
  try{const p=fn(t,e);render();if(p&&p.then){await p;render()}}catch(err){render()}});
 document.addEventListener('input',e=>{const t=e.target;
- if(t.dataset.f){const [f,k]=t.dataset.f.split('.');S.f[f]=S.f[f]||{};S.f[f][k]=t.value;if((f==='compras'||f==='ventas')&&k==='rut'){const rg=reglaDe(f,t.value);if(rg&&S.f[f].cuenta!==rg){S.f[f].cuenta=rg;const sl=$('#df-cta');if(sl)sl.value=rg}}if(f==='compras'||f==='ventas')calcDoc(f,k);if(f==='hon')updHon();if(k==='rut')f==='emp'?autoRutEmp(t):autoRutDoc(f,t);return}
+ if(t.dataset.f){const parts=String(t.dataset.f).split('.');const f=parts[0],k=parts[1];S.f[f]=S.f[f]||{};
+  if(parts.length>2){S.f[f][k]=S.f[f][k]&&typeof S.f[f][k]==='object'?S.f[f][k]:{};S.f[f][k][parts[2]]=t.value}
+  else S.f[f][k]=t.value;
+  if((f==='compras'||f==='ventas')&&k==='rut'){const rg=reglaDe(f,t.value);if(rg&&S.f[f].cuenta!==rg){S.f[f].cuenta=rg;const sl=$('#df-cta');if(sl)sl.value=rg}}if(f==='compras'||f==='ventas')calcDoc(f,k);if(f==='hon')updHon();if(k==='rut')f==='emp'?autoRutEmp(t):autoRutDoc(f,t);return}
  if(t.dataset.ed){S.ed[t.dataset.ed]=t.value;return}
  if(t.dataset.el){const [i,k]=t.dataset.el.split('.');const l=S.ed.lineas[+i];if(k==='cuenta'){l._txt=t.value;l.cuenta=parseCta(t.value)}else{l[k]=t.value;if(k==='debe'&&t.value)l.haber='';if(k==='haber'&&t.value)l.debe='';const other=document.getElementById(`el-${i}-${k==='debe'?'h':'d'}`);if(other&&t.value)other.value=''}updEdTot();return}
  if(t.dataset.imp){S.imp[t.dataset.imp]=t.value;if(t.dataset.imp==='diario')masPintar();return}
@@ -27,6 +30,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='df-rut'){const v=rutFmt(t.value);t.value=v;const k=String(t.dataset.f||'').split('.')[0];if(S.f[k])S.f[k].rut=v;return}
  if(t.id==='emp-reprut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.repRut=v;return}
  if(t.id==='sem-ym'||t.id==='sem-corte'){if(!S.f.sem)S.f.sem={};if(t.id==='sem-ym'){S.f.sem.ym=t.value;S.f.sem.corte=semCorteDe(t.value,S.f.sem.corte)}else S.f.sem.corte=t.value;render();return}
+ if(t.id==='inf-env-per'){if(S.f.sem){S.f.sem.env=S.f.sem.env||{};const v=t.value;S.f.sem.env.periodicidad=v;S.f.sem.env.dia=v==='quincenal'?1:5}render();return}
  if(t.dataset.el&&t.dataset.el.endsWith('.cuenta')){const l=S.ed.lineas[+t.dataset.el.split('.')[0]];if(l.cuenta)t.value=ctaTxt(l.cuenta);else if(t.value)toast('No encontré esa cuenta en el plan. Escribe el código o elige de la lista.','err');render();return}
  if(t.dataset.top){const v=t.value;if(t.dataset.top==='comp'){const a=asientos().find(x=>x.id===v);if(a)A['ed-edit']({dataset:{id:a.id}});render();return}if(t.dataset.top==='emp'){selectEmp(v||null);return}if(t.dataset.top==='anio'){S.anio=+v;lsSet('pd.anio',v)}if(t.dataset.top==='mes'){S.mes=+v;lsSet('pd.mes',v)}if(t.dataset.top==='mayor')S.mayorCta=v;if(t.dataset.top==='banco'){S.bancoCta=v;S.sel={mov:null,lin:null}}if(t.dataset.top==='cc'){S.ccCta=v;S.ccRut=null;S.f.pago=null}S.ed=null;render();return}
  if(t.dataset.fx){const k=t.dataset.fk;fxDe(k)[t.dataset.fx]=t.value;fxPintar(k);return}
