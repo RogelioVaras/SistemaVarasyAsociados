@@ -26,6 +26,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='emp-rut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.rut=v;autoRutEmp(t);return}
  if(t.id==='df-rut'){const v=rutFmt(t.value);t.value=v;const k=String(t.dataset.f||'').split('.')[0];if(S.f[k])S.f[k].rut=v;return}
  if(t.id==='emp-reprut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.repRut=v;return}
+ if(t.id==='sem-ym'||t.id==='sem-corte'){if(!S.f.sem)S.f.sem={};if(t.id==='sem-ym'){S.f.sem.ym=t.value;S.f.sem.corte=semCorteDe(t.value,S.f.sem.corte)}else S.f.sem.corte=t.value;render();return}
  if(t.dataset.el&&t.dataset.el.endsWith('.cuenta')){const l=S.ed.lineas[+t.dataset.el.split('.')[0]];if(l.cuenta)t.value=ctaTxt(l.cuenta);else if(t.value)toast('No encontré esa cuenta en el plan. Escribe el código o elige de la lista.','err');render();return}
  if(t.dataset.top){const v=t.value;if(t.dataset.top==='comp'){const a=asientos().find(x=>x.id===v);if(a)A['ed-edit']({dataset:{id:a.id}});render();return}if(t.dataset.top==='emp'){selectEmp(v||null);return}if(t.dataset.top==='anio'){S.anio=+v;lsSet('pd.anio',v)}if(t.dataset.top==='mes'){S.mes=+v;lsSet('pd.mes',v)}if(t.dataset.top==='mayor')S.mayorCta=v;if(t.dataset.top==='banco'){S.bancoCta=v;S.sel={mov:null,lin:null}}if(t.dataset.top==='cc'){S.ccCta=v;S.ccRut=null;S.f.pago=null}S.ed=null;render();return}
  if(t.dataset.fx){const k=t.dataset.fk;fxDe(k)[t.dataset.fx]=t.value;fxPintar(k);return}
@@ -41,6 +42,8 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(s==='cerradoHasta'){if(!soloDueno()){render();return}await saveEmp({cerradoHasta:t.value});toast(t.value?`Períodos cerrados hasta ${cerradoTxt()}`:'Se quitó el bloqueo de períodos')}
  else if(s.startsWith('renta-')){const y=String(S.anio);const o=clone(S.renta[y]||{});const key={'renta-tasa':'tasa','renta-perd':'perdidaAnt','renta-ppm':'ppm'}[s];const v=t.value.trim();if(v==='')delete o[key];else o[key]=key==='tasa'?+v.replace(',','.'):Math.round(pn(v));await putE(`renta/${y}`,o)}
  else if(s==='tasaPPM'){await saveEmp({tasaPPM:String(t.value).replace(',','.')})}
+ else if(s==='infPer'){await saveEmp({informeIva:{...((emp()||{}).informeIva||{}),periodicidad:t.value}});toast('Periodicidad del informe: '+(SEM_PER.find(x=>x[0]===t.value)||['',''])[1])}
+ else if(s==='infRem'){await saveEmp({informeIva:{...((emp()||{}).informeIva||{}),remInicial:Math.max(0,Math.round(pn(t.value)))}});toast('Remanente inicial actualizado')}
  else if(s==='sii'){const ym=ymSel();const o=clone(S.rcv[ym]||{compras:[],ventas:[]});o.sii=o.sii||{};const v=t.value.trim();if(v==='')delete o.sii[t.dataset.key];else o.sii[t.dataset.key]=Math.round(pn(v));await putE(`rcv/${ym}`,o)}
  else if(s==='uf'||s==='prev'||s==='prevafp'){const o=clone(S.ind||{});const raw=String(t.value).trim();const val=raw===''?null:pdec(raw);
   if(s==='uf'){o.uf=o.uf||{};if(val)o.uf[t.dataset.key]=val;else delete o.uf[t.dataset.key]}
@@ -50,7 +53,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(s==='remAnt'||s==='retHon'){const ym=ymSel();const o=clone(S.rcv[ym]||{compras:[],ventas:[]});const v=t.value.trim();if(v==='')delete o[s];else o[s]=Math.round(pn(v));await putE(`rcv/${ym}`,o)}
  else if(s==='saldoBanco'){const ym=ymSel();const o=clone(S.banco[ym]||{movs:[]});o.saldos=o.saldos||{};const v=t.value.trim();if(v==='')delete o.saldos[bancoCta()];else o.saldos[bancoCta()]=Math.round(pn(v));await putE(`banco/${ym}`,o)}
  }catch(err){}render()});
-function route(){const h=location.hash.slice(1);S.view=VIEWS.some(([,it])=>it.some(([k])=>k===h))?h:'resumen';S.confirm=null;
+function route(){const h0=location.hash.slice(1);const h=h0==='informe-semanal'?'informe-iva':h0;S.view=VIEWS.some(([,it])=>it.some(([k])=>k===h))?h:'resumen';S.confirm=null;
  // Si se llega a una vista de una sección cerrada del menú, se abre para que quede a la vista.
  const g=grupoDe(S.view),st=navEst();if(st[g]===false){st[g]=true;lsSet('pd.nav',JSON.stringify(st))}
  render();window.scrollTo(0,0)}

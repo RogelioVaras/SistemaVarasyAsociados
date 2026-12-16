@@ -215,3 +215,87 @@ grant select on public.miembros to authenticated;
 grant select on public.administradores to authenticated;
 grant select, update on public.perfiles to authenticated;
 grant execute on all functions in schema public to authenticated;
+
+-- 6. Invitaciones ------------------------------------------------------
+-- El registro público está cerrado (config.js registroAbierto:false y, en Supabase,
+-- disable_signup). Para que una persona nueva pueda crear su cuenta hay que invitarla:
+-- invitar_miembro deja una fila en public.invitaciones y la función de Supabase
+-- "invitar-cuenta" (con la clave de servicio) crea el usuario solo si esa invitación
+-- existe, no está usada y no venció. La tabla queda sin políticas RLS a propósito.
+create table if not exists public.invitaciones (
+  empresa_id text not null,
+  email      text not null,
+  rol        text not null check (rol in ('dueno','editor','lector')),
+  creado     timestamptz not null default now(),
+  expira     timestamptz not null default now() + interval '7 days',
+  usada      timestamptz,
+  primary key (empresa_id, email)
+);
+create index if not exists invitaciones_email_idx on public.invitaciones (lower(email));
+alter table public.invitaciones enable row level security;
+
+create or replace function public.invitar_miembro(p_empresa text, p_email text, p_rol text)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_user uuid; v_email text;
+begin
+  if public.rol_en(p_empresa) is distinct from 'dueno' then
+    raise exception 'Solo el dueño de la empresa puede administrar accesos';
+  end if;
+  if p_rol not in ('dueno','editor','lector') then
+    raise exception 'Rol no válido';
+  end if;
+  v_email := lower(trim(p_email));
+  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$' then
+    raise exception 'Correo no válido';
+  end if;
+  select id into v_user from auth.users where lower(email) = v_email;
+  if v_user is not null then
+    insert into public.miembros (empresa_id, user_id, rol) values (p_empresa, v_user, p_rol)
+    on conflict (empresa_id, user_id) do update set rol = excluded.rol;
+    delete from public.invitaciones where empresa_id = p_empresa and email = v_email;
+    return 'ok';
+  end if;
+  insert into public.invitaciones (empresa_id, email, rol, creado, expira, usada)
+  values (p_empresa, v_email, p_rol, now(), now() + interval '7 days', null)
+  on conflict (empresa_id, email) do update
+    set rol = excluded.rol, expira = excluded.expira, usada = null, creado = now();
+  return 'invitado';
+end $$;
+
+create or replace function public.invitaciones_de(p_empresa text)
+returns table (email text, rol text, creado timestamptz, expira timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.rol_en(p_empresa) is distinct from 'dueno' then
+    raise exception 'Solo el dueño de la empresa puede ver las invitaciones';
+  end if;
+  return query
+    select i.email, i.rol, i.creado, i.expira
+      from public.invitaciones i
+     where i.empresa_id = p_empresa and i.usada is null and i.expira > now()
+     order by i.creado desc;
+end $$;
+
+create or replace function public.cancelar_invitacion(p_empresa text, p_email text)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if public.rol_en(p_empresa) is distinct from 'dueno' then
+    raise exception 'Solo el dueño de la empresa puede administrar accesos';
+  end if;
+  delete from public.invitaciones where empresa_id = p_empresa and email = lower(trim(p_email));
+  return 'ok';
+end $$;
+
+-- 7. Credenciales del SII (Informe de IVA) -------------------------------
+-- La Clave Tributaria se guarda cifrada por la función sii-rcv (AES-GCM con
+-- el secreto SII_CLAVE_CIFRADO). Sin políticas RLS: solo la función, con su
+-- clave de servicio, puede leerla. Ver supabase/sii-credenciales.sql.
+create table if not exists public.sii_credenciales (
+  empresa_id      text primary key,
+  rut_usuario     text not null,
+  clave_cif       text not null,
+  actualizado     timestamptz not null default now(),
+  actualizado_por uuid
+);
+alter table public.sii_credenciales enable row level security;
+revoke all on public.sii_credenciales from anon, authenticated;

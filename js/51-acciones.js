@@ -35,8 +35,8 @@ const autoRutDoc=(kind,input)=>autoRut(input,{f:kind,msg:'df-rut-msg',map:[['df-
 const A={
  /* Abre o cierra una sección del menú lateral (General, Registros, Impuestos, …). */
  nav:(el)=>{const g=el.dataset.g;const st=navEst();st[g]=!navAbierto(g);lsSet('pd.nav',JSON.stringify(st));renderNav()},
- 'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:'',_sii:''}},
- 'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e),_sii:''}},
+ 'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:'',_sii:'',siiRut:'',siiClave:'',_siiMsg:''}},
+ 'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e),_sii:'',siiRut:((e.sii||{}).usuario||''),siiClave:'',_siiMsg:''}},
  'emp-sii':async()=>{const f=S.f.emp||{};const rut=String(f.rut||'').trim();
    if(!rutOk(rut)){toast('Escribe el RUT completo, con dígito verificador, antes de consultar.','err');return}
    f._sii='Consultando al SII…';render();
@@ -49,20 +49,58 @@ const A={
    if(d.inicio)f.inicio=d.inicio;
    f._sii='Datos del SII · '+(d.persona?'persona natural':'empresa')+(d.conInicio===false?' sin inicio de actividades':'')+' · '+(d.afectoIva?'afecta a IVA':'exenta de IVA')+(d.trabajadores?` · ${d.trabajadores} trabajadores`:'')+(d.cumple?` · obligación tributaria: ${d.cumple}`:'');
    render();toast('Datos del SII cargados: revisa y completa lo que falte')},
- 'sem-comp':async()=>{const f=S.f.sem||{};if(!f.fecha){toast('Elige la fecha de corte.','err');return}
+ 'sem-comp':async()=>{const e=emp();const f=S.f.sem||{};const clave=semClave(f,e);
+   if(!clave){toast('Elige el período a informar.','err');return}
    const el=document.getElementById('sem-comp-txt');const texto=((el&&el.value)||'').trim()||(S.imp.semcompras||'');
    if(!texto.trim()){toast('Sube o pega el Registro de Compras del SII.','err');return}
    const r=semCompras(texto);if(r.error){toast(r.error,'err');return}
-   await semGuardarCorte(f.fecha,{compras:r.docs,tasaPPM:+f.tasa||SEM_TASA_DEF});
+   const cfg=semCfg(e), ym=f.ym||clave.slice(0,7), rem=semRemanente(ym,e);
+   await semGuardarCorte(clave,{fecha:clave,ym,periodicidad:cfg.periodicidad,compras:r.docs,remAnt:rem.rem,remFuente:rem.fuente,tasaPPM:+e.tasaPPM||SEM_TASA_DEF,fuente:'manual'});
    S.imp.semcompras='';if(el)el.value='';
-   toast(`${r.docs.length} documentos de compra en el corte ${fd(f.fecha)}`);render()},
- 'sem-vent':async()=>{const f=S.f.sem||{};if(!f.fecha){toast('Elige la fecha de corte.','err');return}
+   toast(`${r.docs.length} documentos de compra en ${semEtiqueta(clave)}`);render()},
+ 'sem-vent':async()=>{const e=emp();const f=S.f.sem||{};const clave=semClave(f,e);
+   if(!clave){toast('Elige el período a informar.','err');return}
    const el=document.getElementById('sem-vent-txt');const texto=((el&&el.value)||'').trim()||(S.imp.semventas||'');
    if(!texto.trim()){toast('Sube o pega el Resumen de Ventas del SII.','err');return}
    const r=semVentas(texto);if(r.error){toast(r.error,'err');return}
-   await semGuardarCorte(f.fecha,{ventas:r.filas,tasaPPM:+f.tasa||SEM_TASA_DEF});
+   const cfg=semCfg(e), ym=f.ym||clave.slice(0,7), rem=semRemanente(ym,e);
+   await semGuardarCorte(clave,{fecha:clave,ym,periodicidad:cfg.periodicidad,ventas:r.filas,remAnt:rem.rem,remFuente:rem.fuente,tasaPPM:+e.tasaPPM||SEM_TASA_DEF,fuente:'manual'});
    S.imp.semventas='';if(el)el.value='';
-   toast(`Ventas del corte ${fd(f.fecha)} cargadas`);render()},
+   toast(`Ventas de ${semEtiqueta(clave)} cargadas`);render()},
+ /* Trae del SII (función sii-rcv) las compras, las ventas y el remanente del mes del informe. */
+ 'sem-sii':async()=>{const e=emp();if(!e)return;const f=S.f.sem||(S.f.sem={});const ym=f.ym;
+   if(!/^\d{4}-\d{2}$/.test(ym||'')){toast('Elige el período a informar.','err');return}
+   if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
+   const cfg=semCfg(e);const clave=cfg.periodicidad==='mensual'?ym:semCorteDe(ym,f.corte||hoy());
+   if(!(e.sii&&e.sii.guardado)){toast('Primero guarda las credenciales del SII en Administración → Empresas → Editar.','err');return}
+   f._sii='Consultando al SII…';f._siiErr='';render();
+   let r=null;
+   try{r=await siiLlamar({accion:'rcv',empresaId:e.id,periodo:ym})}
+   catch(err){r={ok:false,mensaje:err&&err.message?err.message:'No se pudo consultar el SII.'}}
+   if(!r||!r.ok){f._sii='';f._siiErr=(r&&r.mensaje)||'No se pudo consultar el SII.';toast(f._siiErr,'err');render();return}
+   const ahora=r.actualizado||new Date().toISOString();
+   const f29=r.f29||{};const tieneRem=f29.remanenteAnt!=null&&f29.remanenteAnt!=='';
+   await putE(`rcvsii/${ym}`,{ym,compras:r.compras||[],ventas:r.ventas||[],remAnt:tieneRem?Math.round(+f29.remanenteAnt||0):null,remFuente:tieneRem?'SII · F29 propuesta del período':'Sin remanente en el F29',f29,actualizado:ahora});
+   const rem=semRemanente(ym,e);
+   await semGuardarCorte(clave,{fecha:clave,ym,periodicidad:cfg.periodicidad,compras:r.compras||[],ventas:r.ventas||[],remAnt:rem.rem,remFuente:rem.fuente,tasaPPM:+e.tasaPPM||SEM_TASA_DEF,fuente:'SII',actualizado:ahora});
+   f._sii='';f._siiErr='';
+   toast(`Datos del SII cargados: ${(r.compras||[]).length} compra(s) y ${(r.ventas||[]).length} tipo(s) de venta`);
+   render()},
+ /* Guarda en Supabase, cifradas, las credenciales del SII de la empresa que se edita. */
+ 'sii-creds':async()=>{const f=S.f.emp;if(!f||!f.id){toast('Guarda la empresa primero y vuelve a abrir Editar.','err');return}
+   const rut=String(f.siiRut||'').trim(),clave=String(f.siiClave||'');
+   if(!rutOk(rut)){f._siiMsg='Escribe un RUT válido para el usuario SII.';render();toast(f._siiMsg,'err');return}
+   if(!clave){f._siiMsg='Escribe la Clave Tributaria SII.';render();toast(f._siiMsg,'err');return}
+   if(!correoListo()){f._siiMsg='Inicia sesión en la nube para guardar las credenciales.';render();toast(f._siiMsg,'err');return}
+   f._siiMsg='Guardando…';render();
+   let r=null;try{r=await siiLlamar({accion:'guardar',empresaId:f.id,rutUsuario:rutFmt(rut),clave})}
+   catch(err){r={ok:false,mensaje:err&&err.message?err.message:'No se pudieron guardar las credenciales.'}}
+   if(!r||!r.ok){f._siiMsg=(r&&r.mensaje)||'No se pudieron guardar las credenciales.';render();toast(f._siiMsg,'err');return}
+   f.siiClave='';
+   const sii={...(f.sii||{}),usuario:rutFmt(rut),guardado:true,actualizado:new Date().toISOString()};
+   await guardarSiiEmp(f.id,sii);
+   f.sii=sii;f._siiMsg='Credenciales SII guardadas cifradas';
+   toast('Credenciales SII guardadas cifradas');render()},
  'emp-cancel':()=>{S.f.emp=null},
  'emp-save':async()=>{const f=S.f.emp;if(!rutOk(f.rut)){toast('El RUT no es válido. Revisa el dígito verificador.','err');return}if(!String(f.razon||'').trim()){toast('Falta la razón social.','err');return}
   const dup=S.emps.find(e=>rutClean(e.rut)===rutClean(f.rut)&&e.id!==f.id);if(dup){toast('Ya existe una empresa con ese RUT.','err');return}
@@ -280,6 +318,12 @@ const CONFIRM={
  delMiembro:async uid=>{await quitarMiembro(S.empId,uid)},
  invDel:async email=>{await cancelarInvitacion(S.empId,email)},
  semDel:async fecha=>{await del(ep('semanal/'+fecha));toast('Corte eliminado')},
+ siiDel:async()=>{const f=S.f.emp;const id=(f&&f.id)||S.empId;if(!id)return;
+  let r=null;try{r=await siiLlamar({accion:'borrar',empresaId:id})}catch(err){r={ok:false,mensaje:err&&err.message?err.message:''}}
+  if(!r||!r.ok){toast((r&&r.mensaje)||'No se pudieron borrar las credenciales.','err');return}
+  const sii={guardado:false};await guardarSiiEmp(id,sii);
+  if(f&&f.id===id){f.sii=sii;f.siiClave='';f._siiMsg='Credenciales SII borradas'}
+  toast('Credenciales SII borradas')},
  'inv-mail':async t=>{const r=await enviarInvitacion(S.empId,t.dataset.email);toast(r.ok?'Correo enviado a '+t.dataset.email:'No se pudo enviar: '+r.mensaje,r.ok?'':'err')},
  delMov:async id=>{const m=movsTodos().find(x=>x.id===id);if(!m)return;if(S.sel.mov===id)S.sel.mov=null;await putMovs(m._ym,o=>{o.movs=o.movs.filter(y=>y.id!==id)})}
 };
