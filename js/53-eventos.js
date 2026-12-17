@@ -58,8 +58,8 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(s==='saldoBanco'){const ym=ymSel();const o=clone(S.banco[ym]||{movs:[]});o.saldos=o.saldos||{};const v=t.value.trim();if(v==='')delete o.saldos[bancoCta()];else o.saldos[bancoCta()]=Math.round(pn(v));await putE(`banco/${ym}`,o)}
  }catch(err){}render()});
 function route(){const h0=location.hash.slice(1);const h=h0==='informe-semanal'?'informe-iva':h0;S.view=VIEWS.some(([,it])=>it.some(([k])=>k===h))?h:'resumen';S.confirm=null;
- // Si se llega a una vista de una sección cerrada del menú, se abre para que quede a la vista.
- const g=grupoDe(S.view),st=navEst();if(st[g]===false){st[g]=true;lsSet('pd.nav',JSON.stringify(st))}
+ // Si se llega a una vista de una sección cerrada del menú, se abre esa y se repliegan las demás.
+ const g=grupoDe(S.view),st=navEst();if(st[g]===false||VIEWS.some(([x])=>x!==g&&st[x]===true)){VIEWS.forEach(([x])=>{st[x]=(x===g)});lsSet('pd.nav',JSON.stringify(st))}
  render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
 

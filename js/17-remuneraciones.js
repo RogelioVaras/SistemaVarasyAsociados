@@ -9,6 +9,55 @@ const ufMes=ym=>+(((S.ind||{}).uf||{})[ym]||0);
 function impUnico(base,U){for(const [lim,f,reb] of IUT){if(base<=lim*U)return Math.max(0,Math.round(base*f-reb*U))}return 0}
 const trabajadores=()=>((S.renta.personal||{}).trabajadores)||[];
 async function guardarTrab(list){const prev=trabajadores();await putE('renta/personal',{...clone(S.renta.personal||{}),trabajadores:list});const r=t=>`${rutFmt(t.rut)} · sueldo ${fmt(t.sueldo)} · ${t.contrato} · AFP ${t.afp} · ${t.salud}`;for(const x of prev)if(!list.some(y=>y.id===x.id))await audit('eliminar','Trabajador',x.nombre,r(x),null);for(const x of list){const o=prev.find(y=>y.id===x.id);if(!o||JSON.stringify(o)!==JSON.stringify(x))await audit(o?'modificar':'crear','Trabajador',x.nombre,o&&r(o),r(x))}}
+/* ---- Importación masiva de trabajadores (CSV pegado o subido) ---- */
+const TRAB_CSV_EJEMPLO=['RUT;Nombre completo;Correo;Cargo;Fecha de ingreso;Fecha de término;Contrato;Jornada semanal (horas);Sueldo base mensual;Gratificación;AFP;Salud;Isapre;Plan pactado (UF);Colación mensual;Movilización mensual;Cargas familiares;Tramo asignación familiar',
+'12.345.678-5;Ana Pérez Soto;ana.perez@correo.cl;Vendedora;01-12-2026;;indefinido;42;650000;art50;Habitat;Fonasa;;;50000;30000;1;'].join('\r\n');
+/* Lee el listado pegado o subido (CSV con encabezados) y devuelve
+   { trabajadores, omitidos, errores:[{fila,motivo}] } o { error } si falta lo básico. */
+function parseTrabajadoresCSV(texto,existentes){
+ const filas=parseCSV(texto).filter(r=>r.some(c=>String(c).trim()));
+ if(filas.length<2)return{error:'El archivo no trae filas: revisa que tenga la fila de encabezados y al menos un trabajador.'};
+ const cab=filas[0].map(c=>norm(c).replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim());
+ const cl=s=>norm(s).replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+ const col=(...ns)=>{for(const n of ns){const i=cab.indexOf(cl(n));if(i>=0)return i}return -1};
+ const c={rut:col('rut','rut trabajador'),nombre:col('nombre completo','nombre','nombre trabajador'),email:col('correo','correo electronico','email'),cargo:col('cargo'),ingreso:col('fecha de ingreso','ingreso','fecha ingreso'),termino:col('fecha de termino','termino','fecha termino'),contrato:col('contrato','tipo de contrato'),jornada:col('jornada semanal (horas)','jornada semanal','jornada'),sueldo:col('sueldo base mensual','sueldo base','sueldo'),grat:col('gratificacion'),afp:col('afp'),salud:col('salud'),isapre:col('isapre'),plan:col('plan pactado (uf)','plan pactado','plan uf'),colacion:col('colacion mensual','colacion'),mov:col('movilizacion mensual','movilizacion'),cargas:col('cargas familiares','cargas'),tramo:col('tramo asignacion familiar','tramo')};
+ if(c.rut<0||c.nombre<0||c.sueldo<0)return{error:'Faltan columnas obligatorias: RUT, Nombre completo y Sueldo base mensual.'};
+ const P=prevP();const afps=Object.keys(P.afp);const defAfp=afps.includes('Habitat')?'Habitat':afps[0];
+ const usados=new Set((existentes||[]).map(t=>rutClean(t.rut)));const nuevos=[];const errores=[];let omitidos=0;
+ const val=(r,i)=>i>=0?String(r[i]??'').trim():'';
+ const num=v=>Math.round(pn(v));
+ for(let k=1;k<filas.length;k++){
+  const r=filas[k];const fila=k+1;const rutRaw=val(r,c.rut);const nombre=val(r,c.nombre).replace(/\s+/g,' ');
+  if(!rutOk(rutRaw)){errores.push({fila,motivo:`RUT inválido (${rutRaw||'vacío'})`});continue}
+  const rut=rutClean(rutRaw);
+  if(usados.has(rut)){omitidos++;continue}
+  if(!nombre){errores.push({fila,motivo:'Falta el nombre'});continue}
+  const sueldo=num(val(r,c.sueldo));
+  if(sueldo<=0){errores.push({fila,motivo:'El sueldo base debe ser mayor que cero'});continue}
+  const email=val(r,c.email).toLowerCase();
+  if(email&&!emailOk(email)){errores.push({fila,motivo:`Correo inválido (${email})`});continue}
+  const ingTxt=val(r,c.ingreso);const ingreso=ingTxt?parseFecha(ingTxt):hoy();
+  if(!ingreso){errores.push({fila,motivo:`Fecha de ingreso inválida (${ingTxt})`});continue}
+  const terTxt=val(r,c.termino);const termino=terTxt?parseFecha(terTxt):'';
+  if(terTxt&&!termino){errores.push({fila,motivo:`Fecha de término inválida (${terTxt})`});continue}
+  const conTxt=norm(val(r,c.contrato));
+  const contrato=!conTxt||conTxt.includes('indef')?'indefinido':(conTxt.includes('plazo')||conTxt.includes('fijo'))?'plazo_fijo':'';
+  if(!contrato){errores.push({fila,motivo:'Contrato no reconocido: usa indefinido o plazo_fijo'});continue}
+  const jornada=+String(val(r,c.jornada)).replace(',','.')||P.jornada;
+  const gratTxt=norm(val(r,c.grat));const grat=(gratTxt.includes('ning')||gratTxt.includes('no paga'))?'ninguna':'art50';
+  const afpTxt=val(r,c.afp);let afp='';
+  if(!afpTxt)afp=defAfp;else{const nv=norm(afpTxt);afp=afps.find(a=>norm(a)===nv)||afps.find(a=>nv.includes(norm(a))||norm(a).includes(nv))||''}
+  if(!afp){errores.push({fila,motivo:`AFP no reconocida (${afpTxt})`});continue}
+  const salTxt=norm(val(r,c.salud));const salud=!salTxt||salTxt.includes('fon')?'fonasa':salTxt.includes('isa')?'isapre':'';
+  if(!salud){errores.push({fila,motivo:'Salud no reconocida: usa Fonasa o Isapre'});continue}
+  const planUF=salud==='isapre'?(+String(val(r,c.plan)).replace(',','.')||0):0;
+  const tramo=val(r,c.tramo).toUpperCase();
+  if(tramo&&!['A','B','C','D'].includes(tramo)){errores.push({fila,motivo:`Tramo inválido (${tramo}): usa A, B, C o D`});continue}
+  nuevos.push({id:uid(),rut,nombre,email,cargo:val(r,c.cargo),ingreso,termino,contrato,jornada,sueldo,grat,afp,salud,isapre:salud==='isapre'?val(r,c.isapre):'',planUF,colacion:num(val(r,c.colacion)),movilizacion:num(val(r,c.mov)),cargas:num(val(r,c.cargas)),tramo});
+  usados.add(rut);
+ }
+ return{trabajadores:nuevos,omitidos,errores};
+}
 function tramoAuto(renta){const a=prevP().asig;for(let i=0;i<a.length;i++)if(renta<=a[i][0])return 'ABC'[i];return 'D'}
 const asigMonto=t=>{const a=prevP().asig;const i='ABC'.indexOf(t);return i>=0&&a[i]?a[i][1]:0};
 function calcLiq(t,l,ym){const P=prevP();const UF=ufMes(ym),UTM=utm(ym);

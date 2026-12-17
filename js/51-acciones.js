@@ -33,8 +33,8 @@ const autoRutEmp=input=>autoRut(input,{f:'emp',msg:'emp-rut-msg',map:[['emp-razo
 const autoRutDoc=(kind,input)=>autoRut(input,{f:kind,msg:'df-rut-msg',map:[['df-razon','razon']]});
 
 const A={
- /* Abre o cierra una sección del menú lateral (General, Registros, Impuestos, …). */
- nav:(el)=>{const g=el.dataset.g;const st=navEst();st[g]=!navAbierto(g);lsSet('pd.nav',JSON.stringify(st));renderNav()},
+ /* Abre o cierra una sección del menú lateral; al abrir una, se repliegan las demás. */
+ nav:(el)=>{const g=el.dataset.g;const st=navEst();if(navAbierto(g)){st[g]=false}else{VIEWS.forEach(([x])=>{st[x]=false});st[g]=true}lsSet('pd.nav',JSON.stringify(st));renderNav()},
  'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:'',_sii:'',siiRut:'',siiClave:'',_siiMsg:''}},
  'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e),_sii:'',siiRut:((e.sii||{}).usuario||''),siiClave:'',_siiMsg:''}},
  'emp-sii':async()=>{const f=S.f.emp||{};const rut=String(f.rut||'').trim();
@@ -203,6 +203,18 @@ const A={
    const last=`${ym}-${pad(new Date(S.anio,m,0).getDate())}`;const a={id:ex?ex.id:uid(),numero:ex?ex.numero:nextNum(String(S.anio)),fecha:last,tipo:'Ajuste',glosa:`Depreciación ${MESES[m-1].toLowerCase()} ${S.anio}`,lineas:[{cuenta:k.depGasto,debe:v,haber:0},{cuenta:k.depAcum,debe:0,haber:v}],origen:{kind:'dep',ym}};
    await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);n++}
   toast(n?`${n} asiento(s) de depreciación generados o actualizados`:'La depreciación ya estaba al día')},
+ 'trab-imp-toggle':()=>{S.showImp.trab=!S.showImp.trab;S.f.trabImp=null},
+ 'trab-plantilla':()=>saveFile('plantilla-trabajadores.csv','\uFEFF'+TRAB_CSV_EJEMPLO+'\r\n'),
+ 'trab-imp':async()=>{const el=document.getElementById('imp-txt-trab');const texto=((el&&el.value)||'').trim()||(S.imp.trab||'');
+  if(!texto.trim()){toast('Sube o pega el listado de trabajadores.','err');return}
+  const r=parseTrabajadoresCSV(texto,trabajadores());
+  if(r.error){toast(r.error,'err');return}
+  S.f.trabImp={ok:r.trabajadores.length,omitidos:r.omitidos,errores:r.errores};
+  if(r.trabajadores.length){const list=clone(trabajadores()).concat(r.trabajadores);await guardarTrab(list)}
+  S.imp.trab='';
+  S.showImp.trab=r.errores.length>0;
+  toast(r.trabajadores.length?`${r.trabajadores.length} trabajador(es) importado(s)${r.omitidos?`, ${r.omitidos} omitido(s)`:''}${r.errores.length?`, ${r.errores.length} con error`:''}`:(r.errores.length?'No se importó ninguno: revisa los errores.':'No hay trabajadores nuevos para importar.'),r.trabajadores.length?'':'err');
+  render()},
  'trab-new':()=>{const P=prevP();S.f.trab={id:null,rut:'',nombre:'',email:'',cargo:'',ingreso:hoy(),termino:'',contrato:'indefinido',jornada:String(P.jornada),sueldo:'',grat:'art50',afp:'Habitat',salud:'fonasa',isapre:'',planUF:'',colacion:'',movilizacion:'',cargas:'0',tramo:''}},
  'trab-edit':t=>{const x=trabajadores().find(y=>y.id===t.dataset.id);if(!x)return;S.f.trab=Object.fromEntries(Object.entries(clone(x)).map(([k,v])=>[k,k==='rut'?rutFmt(v):(v==null?'':String(v))]));window.scrollTo(0,0)},
  'trab-cancel':()=>{S.f.trab=null},

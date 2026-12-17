@@ -4,7 +4,11 @@
    Recursos Humanos, Tesorería, Reportes)
    es un botón que despliega u oculta sus opciones. El estado se recuerda en el navegador. */
 function grupoDe(k){const g=VIEWS.find(([,it])=>it.some(([v])=>v===k));return g?g[0]:'General'}
-function navEst(){if(!S.nav){try{S.nav=JSON.parse(lsGet('pd.nav')||'{}')||{}}catch(e){S.nav={}}}return S.nav}
+function navEst(){if(!S.nav){try{S.nav=JSON.parse(lsGet('pd.nav')||'{}')||{}}catch(e){S.nav={}}}
+ /* Un solo desplegable a la vez: si quedaron dos secciones abiertas guardadas, se deja solo la de la vista actual. */
+ const ab=VIEWS.map(([g])=>g).filter(g=>S.nav[g]===true);
+ if(ab.length>1){const pref=ab.includes(grupoDe(S.view))?grupoDe(S.view):ab[0];for(const g of ab)if(g!==pref)S.nav[g]=false;try{lsSet('pd.nav',JSON.stringify(S.nav))}catch(e){}}
+ return S.nav}
 function navAbierto(g){const st=navEst();return st[g]!==undefined?!!st[g]:g===grupoDe(S.view)}
 const NAV_CHEV='<svg class="chev" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function renderNav(){$('#nav').innerHTML=VIEWS.map(([g,it],i)=>{const sid='nav-sec-'+i,ab=navAbierto(g),on=it.some(([k])=>k===S.view);
