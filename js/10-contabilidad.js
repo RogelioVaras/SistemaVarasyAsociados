@@ -29,6 +29,12 @@ function asientoDeDoc(kind,d,numero){const k=claves();const s=+d.tipo===61?-1:1;
  else{const ex=Math.round(+d.exento||0);add(k.clientes,total,'D',1);add(d.cuenta||k.ventas,total-iva-ex,'H');add(k.ventasEx,ex,'H');add(k.ivaDF,iva,'H')}
  return{id:d.asientoId||uid(),numero,fecha:d.fecha,tipo:'Traspaso',glosa:`${kind==='compras'?'Compra':'Venta'} ${CORTO[d.tipo]||d.tipo} N°${d.folio} ${d.razon||''}`.trim(),lineas:L,origen:{kind,docId:d.id}}}
 function docsDe(kind){return Object.entries(S.rcv).flatMap(([ym,v])=>((v&&v[kind])||[]).map(d=>({...d,_ym:ym})))}
+/* Cruce del Registro de Compras del SII con los documentos ya registrados en la empresa:
+   dos documentos son el mismo si coinciden tipo, folio y RUT (igual que al importar). */
+const docCruceKey=d=>`${+d.tipo||0}|${String(d.folio??'').trim()}|${rutClean(d.rut||'')}`;
+function comprasSiiCruce(ym){const c=(S.rcvsii||{})[ym]||{};const reg=new Set(docsDe('compras').map(docCruceKey));
+ const filas=(Array.isArray(c.compras)?c.compras:[]).map(d=>({...d,contabilizada:reg.has(docCruceKey(d))}));
+ return filas.sort((a,b)=>{const fa=String(a.fecha||''),fb=String(b.fecha||'');return fa<fb?-1:fa>fb?1:(+a.folio||0)-(+b.folio||0)});}
 async function guardarDocs(kind,list){ // list: docs con _oldYm opcional
  const rcvM={},diaM={};const getR=y=>rcvM[y]||(rcvM[y]=clone(S.rcv[y]||{compras:[],ventas:[]}));const getD=y=>diaM[y]||(diaM[y]=clone(S.diario[y]||{asientos:[]}));
  for(const d of list)chkBloq(d.fecha,d._oldYm);const prevDocs=Object.fromEntries(docsDe(kind).filter(x=>list.some(d=>d.id===x.id)).map(x=>[x.id,clone(x)]));

@@ -256,6 +256,27 @@ const A={
   S.f[k]=null;await guardarDocs(k,[d]);if(S.mes&&!enRango(d.fecha,rango()))toast(`Ojo: el documento quedó registrado en ${MESES[+d.fecha.slice(5,7)-1].toLowerCase()} ${d.fecha.slice(0,4)}, según su fecha.`,'err');const def=k==='compras'?claves().compras:claves().ventas;
   if(d.rut&&d.cuenta!==def&&!d.ivaAF&&!d.netoAF&&reglaDe(k,d.rut)!==d.cuenta){await guardarRegla(k,d.rut,d.cuenta);toast(`Documento guardado. Los próximos de ${d.razon||rutFmt(d.rut)} irán a ${ctaTxt(d.cuenta)}.`)}else toast('Documento guardado y centralizado')},
  'imp-toggle':t=>{S.showImp[t.dataset.k]=!S.showImp[t.dataset.k]},
+ /* Panel de facturas del SII en Registrar factura de compra: abrir/cerrar, filtrar y traer el mes. */
+ 'sii-toggle':()=>{S.showImp.sii=!S.showImp.sii},
+ 'sii-pend':()=>{S.showImp.siiPend=!S.showImp.siiPend},
+ 'comp-sii':async()=>{const e=emp();if(!e)return;const ym=ymSel();
+  if(!ym){toast('Elige un mes en el selector de arriba.','err');return}
+  if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
+  const f=S.f.compSii||(S.f.compSii={});f.err='';
+  if(!(e.sii&&e.sii.guardado)){f.msg='';f.err='Primero guarda las credenciales del SII en Administración → Empresas → Editar.';toast(f.err,'err');render();return}
+  f.msg='Consultando al SII…';render();
+  let r=null;try{r=await siiLlamar({accion:'rcv',empresaId:e.id,periodo:ym})}
+  catch(err){r={ok:false,mensaje:err&&err.message?err.message:'No se pudo consultar el SII.'}}
+  if(!r||!r.ok){f.msg='';f.err=(r&&r.mensaje)||'No se pudo consultar el SII.';toast(f.err,'err');render();return}
+  const ahora=r.actualizado||new Date().toISOString();const f29=r.f29||{};const tieneRem=f29.remanenteAnt!=null&&f29.remanenteAnt!=='';
+  await putE(`rcvsii/${ym}`,{ym,compras:r.compras||[],ventas:r.ventas||[],remAnt:tieneRem?Math.round(+f29.remanenteAnt||0):null,remFuente:tieneRem?'SII · F29 propuesta del período':'Sin remanente en el F29',f29,actualizado:ahora});
+  f.msg='';f.err='';toast(`Registro de Compras del SII de ${ym}: ${(r.compras||[]).length} documento(s)`);render()},
+ /* Pasa una factura del SII al formulario de Registrar factura de compra para contabilizarla. */
+ 'sii-cargar':t=>{const e=emp();if(!e)return;const ym=ymSel();const key=t&&t.dataset?t.dataset.k:'';
+  const d=comprasSiiCruce(ym).find(x=>docCruceKey(x)===key);if(!d){toast('No encontré esa factura en los datos del SII.','err');return}
+  const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
+  S.f.compras={id:null,tipo:String(d.tipo),folio:s(d.folio),fecha:s(d.fecha),rut:rutFmt(d.rut||''),razon:s(d.razon),exento:s(d.exento),neto:s(d.neto),iva:s(d.iva),ivaNoRec:'',ivaUC:+d.ivaUC?String(d.ivaUC):'',total:s(d.total),cuenta:reglaDe('compras',d.rut)||claves().compras};
+  S.showImp.sii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);toast('Factura del SII cargada en el formulario: revisa la cuenta y presiona Guardar documento.')},
  'imp-run':async t=>{const k=t.dataset.k;const rows=parseCSV(S.imp[k]);if(rows.length<2){toast('No encontré filas. Pega el CSV con su fila de encabezados.','err');return}
   const H=rows[0].map(norm);const ix=p=>H.findIndex(p);
   const c={tipo:ix(h=>h.startsWith('tipo doc')),rut:ix(h=>h.startsWith('rut')),razon:ix(h=>h.startsWith('razon')),folio:ix(h=>h==='folio'),fecha:ix(h=>h.startsWith('fecha docto')||h==='fecha'),exento:ix(h=>h==='monto exento'),neto:ix(h=>h==='monto neto'),
