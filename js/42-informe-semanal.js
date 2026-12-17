@@ -215,6 +215,63 @@ async function siiLlamar(body) {
   return data;
 }
 
+/* PDF de un documento desde los portales del SII (acción pdf de sii-rcv): devuelve el archivo
+   con su nombre o un aviso cuando el portal no lo tiene. */
+async function siiPdfDescargar(body) {
+  if (!correoListo()) throw new Error('Inicia sesión en la nube para usar la conexión con el SII.');
+  const c = window.PD_CONFIG || {};
+  const tok = (SB.session && SB.session.access_token) || '';
+  if (!c.supabaseUrl || !tok) throw new Error('Tu sesión venció: vuelve a entrar a la app.');
+  let res;
+  try {
+    res = await fetch(`${c.supabaseUrl}/functions/v1/sii-rcv`, {
+      method: 'POST',
+      headers: { apikey: c.supabaseAnonKey || '', Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) { throw new Error('No se pudo contactar el servicio del SII. Revisa la conexión.'); }
+  const ct = String(res.headers.get('content-type') || '').toLowerCase();
+  if (res.ok && ct.includes('application/pdf')) {
+    const cd = res.headers.get('content-disposition') || '';
+    const m = /filename="?([^";]+)"?/i.exec(cd);
+    const nombre = (m && m[1]) || `documento_sii_${String(body.folio || '').replace(/[^0-9A-Za-z_-]/g, '')}.pdf`;
+    return { ok: true, blob: await res.blob(), nombre };
+  }
+  let j = null;
+  try { j = await res.json(); } catch (e) {}
+  if (res.status === 401) throw new Error(SII_ERROR[401]);
+  if (res.status === 403) throw new Error(SII_ERROR[403]);
+  if (res.status === 404) throw new Error(SII_ERROR[404]);
+  return { ok: false, mensaje: (j && j.mensaje) || 'El SII no entregó el PDF de este documento.' };
+}
+
+/* Abre en otra pestaña (o descarga) el PDF de un documento del SII elegido en los paneles. */
+async function abrirPdfSii(t, tipo) {
+  const e = emp(); if (!e) return;
+  if (S.ro) { toast('Tu rol es Lector: no puedes consultar el SII.', 'err'); return; }
+  if (!(e.sii && e.sii.guardado)) { toast('Primero guarda las credenciales del SII en Administración → Empresas → Editar.', 'err'); return; }
+  const d = t && t.dataset ? t.dataset : {};
+  const body = { accion: 'pdf', empresaId: e.id, tipoDoc: tipo, folio: String(d.folio || ''), rut: String(d.rut || ''), fecha: String(d.fecha || '') };
+  if (tipo === 'honorario') body.codBarras = String(d.cod || '');
+  const w = (typeof window !== 'undefined' && typeof window.open === 'function') ? window.open('', '_blank') : null;
+  toast('Buscando el PDF en el SII…');
+  let r = null;
+  try { r = await siiPdfDescargar(body); }
+  catch (err) { r = { ok: false, mensaje: err && err.message ? err.message : 'No se pudo obtener el PDF.' }; }
+  if (!r || !r.ok) {
+    if (w && !w.closed) { try { w.close(); } catch (err) {} }
+    toast((r && r.mensaje) || 'El SII no entregó el PDF de este documento.', 'err');
+    return;
+  }
+  const u = URL.createObjectURL(r.blob);
+  if (w && !w.closed) {
+    try { w.location.href = u; setTimeout(() => URL.revokeObjectURL(u), 120000); toast('PDF abierto en otra pestaña: ' + r.nombre); return; } catch (err) {}
+  }
+  const a = document.createElement('a'); a.href = u; a.download = r.nombre; document.body.appendChild(a); a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 2000);
+  toast('PDF descargado: ' + r.nombre);
+}
+
 /* Guarda en la empresa los datos públicos de la conexión SII (sin la clave). */
 async function guardarSiiEmp(id, sii) {
   const prev = S.emps.find(x => x.id === id);

@@ -570,3 +570,144 @@ export async function traerBheRecibidasDeSii(
   }
   return { boletas, totales, total };
 }
+
+/* ---- PDF de documentos desde los portales del SII ---- */
+
+export interface PdfDocSii {
+  tipoDoc: 'compra' | 'venta' | 'honorario';
+  folio: string;
+  rut: string;
+  fecha: string;
+  codBarras?: string;
+}
+
+const MIPE = 'https://www1.sii.cl/cgi-bin/Portal001';
+const BHE_PDF = 'https://loa.sii.cl/cgi_IMT/TMBCOT_ConsultaBoletaPdf.cgi';
+const esPdf = (u8: Uint8Array): boolean => u8.length > 4 && u8[0] === 0x25 && u8[1] === 0x50 && u8[2] === 0x44 && u8[3] === 0x46;
+const soloDig = (s: unknown): string => String(s ?? '').replace(/\D/g, '');
+
+/* Filas del listado MIPYME (documentos recibidos o emitidos): cada fila con enlace al detalle
+   trae su CODIGO y las celdas de la tabla ya sin HTML. */
+function filasMipe(html: string): Array<{ codigo: string; celdas: string[] }> {
+  const limpiar = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&aacute;/g, 'á').replace(/&eacute;/g, 'é').replace(/&iacute;/g, 'í').replace(/&oacute;/g, 'ó').replace(/&uacute;/g, 'ú').replace(/&ntilde;/g, 'ñ').replace(/\s+/g, ' ').trim();
+  const out: Array<{ codigo: string; celdas: string[] }> = [];
+  for (const f of html.matchAll(/<tr[\s\S]*?<\/tr>/gi)) {
+    const codigo = /[?&]CODIGO=(\d+)/.exec(f[0])?.[1] || '';
+    if (!codigo) continue;
+    const celdas = [...f[0].matchAll(/<td[^>]*>([\s\S]*?)(?=<\/td>|<td)/gi)].map((c) => limpiar(c[1]));
+    out.push({ codigo, celdas });
+  }
+  return out;
+}
+
+/* GET a una página del portal con reintentos si el SII responde un error pasajero. */
+async function pedirPortal(jar: Jar, url: string, referer: string): Promise<{ res: Response; bytes: Uint8Array; finalUrl: string }> {
+  let ultimo: { res: Response; bytes: Uint8Array; finalUrl: string } | null = null;
+  for (let intento = 0; intento < 3; intento++) {
+    if (intento > 0) await demora(1500 * intento);
+    const r = await pedir(jar, url, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml', referer } });
+    const bytes = new Uint8Array(await r.res.arrayBuffer());
+    ultimo = { res: r.res, bytes, finalUrl: r.finalUrl };
+    const inicio = new TextDecoder('iso-8859-1').decode(bytes.slice(0, 4000));
+    const pasajero = r.res.status >= 500 || /Por el momento no se puede responder|Error al contribuyente/i.test(inicio);
+    if (!pasajero) return ultimo;
+  }
+  return ultimo!;
+}
+
+/* Busca el documento en el listado del portal de facturación gratuita (MIPYME) del mes de su
+   fecha y devuelve su PDF. opcion 1 = documentos recibidos (compras), 2 = emitidos (ventas). */
+async function pdfMipe(jar: Jar, opcion: 1 | 2, p: PdfDocSii): Promise<Uint8Array> {
+  const refLanzador = `${MIPE}/mipeLaunchPage.cgi?OPCION=${opcion}&TIPO=4`;
+  await pedir(jar, `${MIPE}/mipeSelEmpresa.cgi?DESDE_DONDE_URL=OPCION%3D${opcion}%26TIPO%3D4`, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } });
+  await demora(600);
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) ? p.fecha : '';
+  let desde = '', hasta = '';
+  if (fecha) {
+    const [yy, mm] = fecha.split('-');
+    desde = `${yy}-${mm}-01`;
+    hasta = `${yy}-${mm}-${String(new Date(Number(yy), Number(mm), 0).getDate()).padStart(2, '0')}`;
+  }
+  const folio = String(p.folio || '').trim();
+  const rut = soloDig(p.rut);
+  const cgi = opcion === 1 ? 'mipeAdminDocsRcp.cgi' : 'mipeAdminDocsEmi.cgi';
+  const campoRut = opcion === 1 ? 'RUT_EMI' : 'RUT_RECP';
+  for (let pag = 1; pag <= 15; pag++) {
+    const q = new URLSearchParams({ [campoRut]: '', FOLIO: '', RZN_SOC: '', FEC_DESDE: desde, FEC_HASTA: hasta, TPO_DOC: '', ESTADO: '', ORDEN: '', NUM_PAG: String(pag) });
+    const r = await pedirPortal(jar, `${MIPE}/${cgi}?${q.toString()}`, refLanzador);
+    const html = new TextDecoder('iso-8859-1').decode(r.bytes);
+    if (/zeusr\.sii\.cl|InicioAutenticacion/i.test(r.finalUrl)) {
+      throw new SiiError('La sesión del SII no quedó activa: revisa la Clave Tributaria.', 'SII');
+    }
+    const filas = filasMipe(html);
+    if (!filas.length) break;
+    const hit = filas.find((f) => f.celdas.some((c) => c.trim() === folio) && (!rut || f.celdas.some((c) => {
+      const d = soloDig(c);
+      return !!d && (d === rut || d.replace(/^0+/, '') === rut.replace(/^0+/, ''));
+    })));
+    if (hit) {
+      await demora(400);
+      const rp = await pedir(jar, `${MIPE}/mipeShowPdf.cgi?CODIGO=${hit.codigo}`, { method: 'GET', headers: { accept: 'application/pdf,*/*', referer: refLanzador } });
+      const bytes = new Uint8Array(await rp.res.arrayBuffer());
+      if (esPdf(bytes)) return bytes;
+      throw new SiiError('El SII no entregó el PDF de este documento. Intenta más tarde o descárgalo desde el sistema del proveedor.', 'SII');
+    }
+    if (filas.length < 100) break;
+    await demora(700);
+  }
+  throw new SiiError('El SII no tiene este documento en el portal de facturación gratuita. Puede ser un documento que ese portal no publica; descárgalo desde el sistema del proveedor.', 'NO_ENCONTRADO');
+}
+
+/* PDF de una boleta de honorarios recibida: se pide por su código de barras al CGI del portal
+   de boletas (loa.sii.cl). El origen RECIBIDOS es obligatorio; sin él el SII niega el archivo. */
+async function pdfBhe(jar: Jar, p: PdfDocSii): Promise<Uint8Array> {
+  const cod = String(p.codBarras || '').trim();
+  if (!/^[0-9A-Za-z]{20}$/.test(cod)) {
+    throw new SiiError('La boleta no tiene el código de barras del SII: vuelve a traer las boletas del mes.', 'DATOS');
+  }
+  const url = `${BHE_PDF}?txt_codigobarras=${encodeURIComponent(cod)}&veroriginal=si&origen=RECIBIDOS`;
+  await demora(300);
+  const r = await pedir(jar, url, { method: 'GET', headers: { accept: 'application/pdf,*/*', referer: 'https://loa.sii.cl/cgi_IMT/TMBCOC_InformeMensualBheRec.cgi' } });
+  const bytes = new Uint8Array(await r.res.arrayBuffer());
+  if (esPdf(bytes)) return bytes;
+  const html = new TextDecoder('iso-8859-1').decode(bytes);
+  const bloque = /Sr\. Contribuyente:([\s\S]*?)<\/table>/i.exec(html)?.[1];
+  const msg = bloque ? bloque.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  throw new SiiError(msg ? `El SII no entregó el PDF de la boleta: ${msg}` : 'El SII no devolvió un PDF de la boleta de honorarios.', 'SII');
+}
+
+export async function bajarPdfDeSii(
+  empresaRut: string,
+  cred: { rut_usuario: string; clave_cif: string },
+  empresaId: string,
+  p: PdfDocSii,
+): Promise<{ bytes: Uint8Array; nombre: string }> {
+  const ep = rutPartes(empresaRut);
+  if (!ep) throw new SiiError('El RUT de la empresa no es válido.', 'DATOS');
+  const up = rutPartes(cred.rut_usuario);
+  if (!up) throw new SiiError('El RUT guardado del usuario SII no es válido: vuelve a guardar las credenciales.', 'DATOS');
+  let clave = '';
+  try { clave = await descifrar(cred.clave_cif, empresaId); }
+  catch { throw new SiiError('No se pudo leer la credencial guardada del SII: vuelve a escribir la Clave Tributaria en Administración → Empresas → Editar.', 'DATOS'); }
+  const jar: Jar = new Map();
+  await siiLogin(jar, up, clave);
+  let bytes: Uint8Array;
+  let nombre: string;
+  const rutNom = soloDig(p.rut) || ep.cuerpo;
+  const folioNom = String(p.folio || '').replace(/[^0-9A-Za-z_-]/g, '').slice(0, 30) || 'sin_folio';
+  try {
+    if (p.tipoDoc === 'honorario') {
+      if (Number(up.cuerpo) !== Number(ep.cuerpo)) {
+        throw new SiiError('Las boletas de honorarios solo se pueden consultar con la Clave Tributaria del propio contribuyente (no sirve un mandatario).', 'SII');
+      }
+      bytes = await pdfBhe(jar, p);
+      nombre = `boleta_honorarios_${folioNom}_${rutNom}.pdf`;
+    } else {
+      bytes = await pdfMipe(jar, p.tipoDoc === 'compra' ? 1 : 2, p);
+      nombre = `documento_${p.tipoDoc}_${folioNom}_${rutNom}.pdf`;
+    }
+  } finally {
+    try { await pedir(jar, 'https://zeusr.sii.cl/cgi_AUT2000/autTermino.cgi', { method: 'GET' }); } catch { /* ignora */ }
+  }
+  return { bytes, nombre };
+}

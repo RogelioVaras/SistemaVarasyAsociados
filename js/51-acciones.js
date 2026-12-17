@@ -340,6 +340,10 @@ const A={
   S.f.hon={id:null,fecha:s(b.fecha),numero:s(b.folio),rut:rutFmt(b.rut||''),nombre:s(b.nombre),bruto:s(b.bruto),retenida:'1',cuenta:claves().honGasto};
   S.showImp.honSii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);
   toast('Boleta del SII cargada en el formulario: revisa la cuenta y presiona Guardar boleta.')},
+ /* PDF de los documentos del SII listados en los paneles (abre el archivo en otra pestaña). */
+ 'sii-pdf':t=>abrirPdfSii(t,'compra'),
+ 'ven-sii-pdf':t=>abrirPdfSii(t,'venta'),
+ 'hon-sii-pdf':t=>abrirPdfSii(t,'honorario'),
  'imp-run':async t=>{const k=t.dataset.k;const rows=parseCSV(S.imp[k]);if(rows.length<2){toast('No encontré filas. Pega el CSV con su fila de encabezados.','err');return}
   const H=rows[0].map(norm);const ix=p=>H.findIndex(p);
   const c={tipo:ix(h=>h.startsWith('tipo doc')),rut:ix(h=>h.startsWith('rut')),razon:ix(h=>h.startsWith('razon')),folio:ix(h=>h==='folio'),fecha:ix(h=>h.startsWith('fecha docto')||h==='fecha'),exento:ix(h=>h==='monto exento'),neto:ix(h=>h==='monto neto'),

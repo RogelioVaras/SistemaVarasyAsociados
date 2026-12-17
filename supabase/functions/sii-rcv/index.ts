@@ -10,7 +10,7 @@
 
 import {
   SiiError, rutPartes, usuarioDe, rolEn, leerEmpresa, leerCred, guardarCred, borrarCred,
-  cifrar, urlBase, claveServicio, traerRcvDeSii, traerDetalleVentasDeSii, traerBheRecibidasDeSii,
+  cifrar, urlBase, claveServicio, traerRcvDeSii, traerDetalleVentasDeSii, traerBheRecibidasDeSii, bajarPdfDeSii,
 } from '../_shared/sii.ts';
 
 const CORS = {
@@ -121,6 +121,38 @@ Deno.serve(async (req) => {
     } catch (e) {
       const codigo = e instanceof SiiError ? e.codigo : ((e as any)?.codigo || 'SII');
       return json({ ok: false, codigo, mensaje: (e as any)?.message || 'No se pudo consultar el SII.' });
+    }
+  }
+
+  /* PDF de un documento desde los portales del SII: responde el archivo (application/pdf) o un
+     JSON con el aviso cuando el portal no lo tiene. */
+  if (accion === 'pdf') {
+    if (rol !== 'dueno' && rol !== 'editor') return json({ ok: false, mensaje: 'Solo el dueño o un editor de la empresa puede consultar el SII.' });
+    const tipoDoc = String(body?.tipoDoc || '');
+    if (tipoDoc !== 'compra' && tipoDoc !== 'venta' && tipoDoc !== 'honorario') {
+      return json({ ok: false, mensaje: 'Tipo de documento no reconocido.' });
+    }
+    const folio = String(body?.folio || '').trim();
+    if (!folio) return json({ ok: false, mensaje: 'Falta el folio del documento.' });
+    const cred = await leerCred(empresaId).catch(() => null);
+    if (!cred) return json({ ok: false, codigo: 'SIN_CREDENCIALES', mensaje: 'Primero guarda las credenciales del SII en Administración → Empresas → Editar.' });
+    const empresa = await leerEmpresa(empresaId);
+    if (!empresa) return json({ ok: false, mensaje: 'No se encontró la empresa.' });
+    try {
+      const r = await bajarPdfDeSii(empresa.rut, cred, empresaId, {
+        tipoDoc, folio, rut: String(body?.rut || ''), fecha: String(body?.fecha || ''), codBarras: String(body?.codBarras || ''),
+      });
+      const nombre = r.nombre.replace(/[^0-9A-Za-z_.-]/g, '_');
+      return new Response(new Blob([r.bytes], { type: 'application/pdf' }), {
+        status: 200,
+        headers: {
+          ...CORS, 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${nombre}"`,
+          'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'Content-Disposition',
+        },
+      });
+    } catch (e) {
+      const codigo = e instanceof SiiError ? e.codigo : ((e as any)?.codigo || 'SII');
+      return json({ ok: false, codigo, mensaje: (e as any)?.message || 'No se pudo obtener el PDF desde el SII.' });
     }
   }
 
