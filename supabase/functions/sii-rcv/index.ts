@@ -10,6 +10,7 @@
 
 import {
   SiiError, rutPartes, usuarioDe, rolEn, leerEmpresa, leerCred, guardarCred, borrarCred,
+  leerCredPdf, guardarCredPdf, borrarCredPdf,
   cifrar, urlBase, claveServicio, traerRcvDeSii, traerDetalleVentasDeSii, traerBheRecibidasDeSii, bajarPdfDeSii,
 } from '../_shared/sii.ts';
 
@@ -51,7 +52,8 @@ Deno.serve(async (req) => {
   if (accion === 'estado') {
     try {
       const c = await leerCred(empresaId);
-      return json({ ok: true, guardado: !!c, usuario: c ? c.rut_usuario : '' });
+      const cp = await leerCredPdf(empresaId).catch(() => null);
+      return json({ ok: true, guardado: !!c, usuario: c ? c.rut_usuario : '', pdfGuardado: !!cp, pdfUsuario: cp ? cp.rut_usuario : '' });
     } catch (e) {
       return json({ ok: false, mensaje: (e as any)?.message || 'No se pudo consultar la credencial.' });
     }
@@ -76,6 +78,28 @@ Deno.serve(async (req) => {
     if (rol !== 'dueno') return json({ ok: false, mensaje: 'Solo el dueño de la empresa puede borrar las credenciales del SII.' });
     try { await borrarCred(empresaId); return json({ ok: true }); }
     catch (e) { return json({ ok: false, mensaje: (e as any)?.message || 'No se pudieron borrar las credenciales.' }); }
+  }
+
+  /* Credencial opcional solo para el PDF de documentos del SII (persona autorizada). */
+  if (accion === 'guardar-pdf') {
+    if (rol !== 'dueno') return json({ ok: false, mensaje: 'Solo el dueño de la empresa puede guardar las credenciales del SII.' });
+    const partes = rutPartes(String(body?.rutUsuario || ''));
+    if (!partes) return json({ ok: false, mensaje: 'El RUT del usuario SII para PDF no es válido: revisa el número y el dígito verificador.' });
+    const clave = String(body?.clave || '').trim();
+    if (!clave) return json({ ok: false, mensaje: 'Falta la Clave Tributaria del SII para PDF.' });
+    try {
+      const principal = await leerCred(empresaId);
+      if (!principal) return json({ ok: false, mensaje: 'Primero guarda las credenciales principales del SII.' });
+      const cif = await cifrar(clave, empresaId);
+      await guardarCredPdf(empresaId, `${partes.cuerpo}-${partes.dv}`, cif, user.id);
+      return json({ ok: true, usuario: `${partes.cuerpo}-${partes.dv}` });
+    } catch (e) { return json({ ok: false, mensaje: (e as any)?.message || 'No se pudieron guardar las credenciales PDF del SII.' }); }
+  }
+
+  if (accion === 'borrar-pdf') {
+    if (rol !== 'dueno') return json({ ok: false, mensaje: 'Solo el dueño de la empresa puede borrar las credenciales del SII.' });
+    try { await borrarCredPdf(empresaId); return json({ ok: true }); }
+    catch (e) { return json({ ok: false, mensaje: (e as any)?.message || 'No se pudieron borrar las credenciales PDF del SII.' }); }
   }
 
   if (accion === 'rcv') {
@@ -139,7 +163,8 @@ Deno.serve(async (req) => {
     const empresa = await leerEmpresa(empresaId);
     if (!empresa) return json({ ok: false, mensaje: 'No se encontró la empresa.' });
     try {
-      const r = await bajarPdfDeSii(empresa.rut, cred, empresaId, {
+      const credPdf = await leerCredPdf(empresaId).catch(() => null);
+      const r = await bajarPdfDeSii(empresa.rut, credPdf || cred, empresaId, {
         tipoDoc, folio, rut: String(body?.rut || ''), fecha: String(body?.fecha || ''), codBarras: String(body?.codBarras || ''),
       });
       const nombre = r.nombre.replace(/[^0-9A-Za-z_.-]/g, '_');

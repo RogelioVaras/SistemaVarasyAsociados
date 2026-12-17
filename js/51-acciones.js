@@ -35,8 +35,8 @@ const autoRutDoc=(kind,input)=>autoRut(input,{f:kind,msg:'df-rut-msg',map:[['df-
 const A={
  /* Abre o cierra una sección del menú lateral; al abrir una, se repliegan las demás. */
  nav:(el)=>{const g=el.dataset.g;const st=navEst();if(navAbierto(g)){st[g]=false}else{VIEWS.forEach(([x])=>{st[x]=false});st[g]=true}lsSet('pd.nav',JSON.stringify(st));renderNav()},
- 'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:'',_sii:'',siiRut:'',siiClave:'',_siiMsg:''}},
- 'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e),_sii:'',siiRut:((e.sii||{}).usuario||''),siiClave:'',_siiMsg:''}},
+ 'emp-new':()=>{S.f.emp={rut:'',razon:'',giro:'',direccion:'',comuna:'',regimen:REGIMENES[0],tasaPPM:'0,25',inicio:'',_sii:'',siiRut:'',siiClave:'',_siiMsg:'',siiPdfRut:'',siiPdfClave:'',_siiPdfMsg:''}},
+ 'emp-edit':t=>{const e=S.emps.find(x=>x.id===t.dataset.id);S.f.emp={...clone(e),_sii:'',siiRut:((e.sii||{}).usuario||''),siiClave:'',_siiMsg:'',siiPdfRut:((e.sii||{}).pdfUsuario||''),siiPdfClave:'',_siiPdfMsg:''}},
  'emp-sii':async()=>{const f=S.f.emp||{};const rut=String(f.rut||'').trim();
    if(!rutOk(rut)){toast('Escribe el RUT completo, con dígito verificador, antes de consultar.','err');return}
    f._sii='Consultando al SII…';render();
@@ -101,6 +101,21 @@ const A={
    await guardarSiiEmp(f.id,sii);
    f.sii=sii;f._siiMsg='Credenciales SII guardadas cifradas';
    toast('Credenciales SII guardadas cifradas');render()},
+ /* Guarda la credencial opcional solo para el PDF de documentos del SII. */
+ 'sii-pdf-creds':async()=>{const f=S.f.emp;if(!f||!f.id){toast('Guarda la empresa primero y vuelve a abrir Editar.','err');return}
+   const rut=String(f.siiPdfRut||'').trim(),clave=String(f.siiPdfClave||'');
+   if(!rutOk(rut)){f._siiPdfMsg='Escribe un RUT válido para el usuario SII del PDF.';render();toast(f._siiPdfMsg,'err');return}
+   if(!clave){f._siiPdfMsg='Escribe la Clave Tributaria SII para PDF.';render();toast(f._siiPdfMsg,'err');return}
+   if(!correoListo()){f._siiPdfMsg='Inicia sesión en la nube para guardar las credenciales.';render();toast(f._siiPdfMsg,'err');return}
+   f._siiPdfMsg='Guardando…';render();
+   let r=null;try{r=await siiLlamar({accion:'guardar-pdf',empresaId:f.id,rutUsuario:rutFmt(rut),clave})}
+   catch(err){r={ok:false,mensaje:err&&err.message?err.message:'No se pudieron guardar las credenciales PDF.'}}
+   if(!r||!r.ok){f._siiPdfMsg=(r&&r.mensaje)||'No se pudieron guardar las credenciales PDF.';render();toast(f._siiPdfMsg,'err');return}
+   f.siiPdfClave='';
+   const sii={...(f.sii||{}),pdfUsuario:rutFmt(rut),pdfGuardado:true,pdfActualizado:new Date().toISOString()};
+   await guardarSiiEmp(f.id,sii);
+   f.sii=sii;f._siiPdfMsg='Credenciales PDF guardadas cifradas';
+   toast('Credenciales PDF guardadas cifradas');render()},
  /* Abre o cierra la configuración del envío programado en Informes guardados. */
  'inf-envio-cfg':()=>{const f=S.f.sem||(S.f.sem={});f.envOpen=!f.envOpen},
  /* Envía por correo un informe guardado (el PDF se arma aquí y viaja a la función de Supabase). */
@@ -448,9 +463,15 @@ const CONFIRM={
  siiDel:async()=>{const f=S.f.emp;const id=(f&&f.id)||S.empId;if(!id)return;
   let r=null;try{r=await siiLlamar({accion:'borrar',empresaId:id})}catch(err){r={ok:false,mensaje:err&&err.message?err.message:''}}
   if(!r||!r.ok){toast((r&&r.mensaje)||'No se pudieron borrar las credenciales.','err');return}
-  const sii={guardado:false};await guardarSiiEmp(id,sii);
+  const prev=(f&&f.sii)||{};const sii={...prev,guardado:false,usuario:''};await guardarSiiEmp(id,sii);
   if(f&&f.id===id){f.sii=sii;f.siiClave='';f._siiMsg='Credenciales SII borradas'}
   toast('Credenciales SII borradas')},
+ siiPdfDel:async()=>{const f=S.f.emp;const id=(f&&f.id)||S.empId;if(!id)return;
+  let r=null;try{r=await siiLlamar({accion:'borrar-pdf',empresaId:id})}catch(err){r={ok:false,mensaje:err&&err.message?err.message:''}}
+  if(!r||!r.ok){toast((r&&r.mensaje)||'No se pudieron borrar las credenciales PDF.','err');return}
+  const prev=(f&&f.sii)||{};const sii={...prev,pdfGuardado:false,pdfUsuario:''};await guardarSiiEmp(id,sii);
+  if(f&&f.id===id){f.sii=sii;f.siiPdfClave='';f._siiPdfMsg='Credenciales PDF borradas'}
+  toast('Credenciales PDF borradas')},
  infEnvioQuitar:async()=>{const e=emp();if(!e)return;if(S.ro){toast('Tu rol es Lector: no puedes cambiar la programación.','err');return}
   const prev=((e.informeIva||{}).envio)||{};
   await saveEmp({informeIva:{...((e.informeIva||{})),envio:{...prev,activo:false,actualizado:new Date().toISOString()}}});

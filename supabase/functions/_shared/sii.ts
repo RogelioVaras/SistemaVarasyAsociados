@@ -154,6 +154,39 @@ export async function borrarCred(empresaId: string): Promise<void> {
   if (!r.ok) throw new Error('No se pudieron borrar las credenciales.');
 }
 
+/* Credencial opcional solo para el PDF de documentos del SII (columnas pdf_*): se usa cuando
+   la credencial principal es el RUT de la empresa y el portal de facturación gratuita exige
+   el RUT de una persona autorizada. */
+export async function leerCredPdf(empresaId: string): Promise<{ rut_usuario: string; clave_cif: string } | null> {
+  const r = await fetch(`${urlBase()}/rest/v1/sii_credenciales?empresa_id=eq.${encodeURIComponent(empresaId)}&select=pdf_rut_usuario,pdf_clave_cif`, { headers: cabSrv() });
+  if (!r.ok) throw new Error('No se pudieron leer las credenciales del SII.');
+  const rows = await r.json();
+  const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+  if (!row || !row.pdf_rut_usuario || !row.pdf_clave_cif) return null;
+  return { rut_usuario: String(row.pdf_rut_usuario), clave_cif: String(row.pdf_clave_cif) };
+}
+export async function guardarCredPdf(empresaId: string, rutUsuario: string, claveCif: string, userId: string): Promise<void> {
+  const r = await fetch(`${urlBase()}/rest/v1/sii_credenciales?empresa_id=eq.${encodeURIComponent(empresaId)}&select=empresa_id`, {
+    method: 'PATCH',
+    headers: { ...cabSrv(), Prefer: 'return=representation' },
+    body: JSON.stringify({
+      pdf_rut_usuario: rutUsuario, pdf_clave_cif: claveCif,
+      pdf_actualizado: new Date().toISOString(), pdf_actualizado_por: userId,
+    }),
+  });
+  if (!r.ok) throw new Error('No se pudieron guardar las credenciales PDF del SII.');
+  const rows = await r.json().catch(() => []);
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Primero guarda las credenciales principales del SII.');
+}
+export async function borrarCredPdf(empresaId: string): Promise<void> {
+  const r = await fetch(`${urlBase()}/rest/v1/sii_credenciales?empresa_id=eq.${encodeURIComponent(empresaId)}`, {
+    method: 'PATCH',
+    headers: cabSrv(),
+    body: JSON.stringify({ pdf_rut_usuario: null, pdf_clave_cif: null, pdf_actualizado: new Date().toISOString(), pdf_actualizado_por: null }),
+  });
+  if (!r.ok) throw new Error('No se pudieron borrar las credenciales PDF del SII.');
+}
+
 /* ---- Cliente HTTP del SII con cookies ---- */
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -642,7 +675,7 @@ async function prepararMipe(jar: Jar, ep: { cuerpo: string; dv: string }, opcion
   const r = await pedir(jar, selUrl, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } });
   const html = new TextDecoder('iso-8859-1').decode(new Uint8Array(await r.res.arrayBuffer()));
   if (/no es posible hacerlo con el/i.test(html) && /RUT y Clave/i.test(html)) {
-    throw new SiiError('El SII no permite ver los PDF con el RUT de la empresa. En Administración → Empresas → Editar guarda como Usuario SII el RUT y la Clave Tributaria de una persona autorizada (representante legal) de la empresa.', 'REPRESENTANTE');
+    throw new SiiError('El SII no permite ver los PDF con el RUT de la empresa. En Administración → Empresas → Editar, en el bloque Credenciales SII para PDF de documentos, guarda el RUT y la Clave Tributaria de una persona autorizada (representante legal) de la empresa.', 'REPRESENTANTE');
   }
   if (/mipeAdminDocs(Rcp|Emi)\.cgi/i.test(html) || /mipeLaunchPage\.cgi/i.test(r.finalUrl)) return;
   const form = /<form[^>]*>[\s\S]*?<\/form>/i.exec(html)?.[0] || '';
@@ -690,7 +723,7 @@ async function prepararMipe(jar: Jar, ep: { cuerpo: string; dv: string }, opcion
   });
   const ph = new TextDecoder('iso-8859-1').decode(new Uint8Array(await post.res.arrayBuffer()));
   if (/no es posible hacerlo con el/i.test(ph) && /RUT y Clave/i.test(ph)) {
-    throw new SiiError('El SII no permite ver los PDF con el RUT de la empresa. En Administración → Empresas → Editar guarda como Usuario SII el RUT y la Clave Tributaria de una persona autorizada (representante legal) de la empresa.', 'REPRESENTANTE');
+    throw new SiiError('El SII no permite ver los PDF con el RUT de la empresa. En Administración → Empresas → Editar, en el bloque Credenciales SII para PDF de documentos, guarda el RUT y la Clave Tributaria de una persona autorizada (representante legal) de la empresa.', 'REPRESENTANTE');
   }
   await demora(500);
 }
