@@ -10,7 +10,7 @@
 
 import {
   SiiError, rutPartes, usuarioDe, rolEn, leerEmpresa, leerCred, guardarCred, borrarCred,
-  cifrar, urlBase, claveServicio, traerRcvDeSii,
+  cifrar, urlBase, claveServicio, traerRcvDeSii, traerDetalleVentasDeSii, traerBheRecibidasDeSii,
 } from '../_shared/sii.ts';
 
 const CORS = {
@@ -20,6 +20,16 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+/* Validación común del período AAAA-MM para las consultas del SII. */
+function periodoInvalido(periodo: string): string | null {
+  const m = periodo.match(/^(\d{4})-(\d{2})$/);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return 'El período debe tener la forma AAAA-MM.';
+  if (periodo < '2017-08') return 'El SII lleva el RCV desde agosto de 2017.';
+  const hoyYm = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 7);
+  if (periodo > hoyYm) return 'Ese período todavía no termina; elige el mes en curso o uno anterior.';
+  return null;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -85,6 +95,29 @@ Deno.serve(async (req) => {
     try {
       const r = await traerRcvDeSii(empresa.rut, cred, empresaId, periodo);
       return json({ ok: true, periodo, actualizado: new Date().toISOString(), compras: r.compras, ventas: r.ventas, f29: r.f29 });
+    } catch (e) {
+      const codigo = e instanceof SiiError ? e.codigo : ((e as any)?.codigo || 'SII');
+      return json({ ok: false, codigo, mensaje: (e as any)?.message || 'No se pudo consultar el SII.' });
+    }
+  }
+
+  /* Detalle de ventas del RCV (documento a documento) y boletas de honorarios recibidas. */
+  if (accion === 'rcv-ventas' || accion === 'bhe-recibidas') {
+    if (rol !== 'dueno' && rol !== 'editor') return json({ ok: false, mensaje: 'Solo el dueño o un editor de la empresa puede consultar el SII.' });
+    const periodo = String(body?.periodo || '');
+    const inval = periodoInvalido(periodo);
+    if (inval) return json({ ok: false, mensaje: inval });
+    const cred = await leerCred(empresaId).catch(() => null);
+    if (!cred) return json({ ok: false, codigo: 'SIN_CREDENCIALES', mensaje: 'Primero guarda las credenciales del SII en Administración → Empresas → Editar.' });
+    const empresa = await leerEmpresa(empresaId);
+    if (!empresa) return json({ ok: false, mensaje: 'No se encontró la empresa.' });
+    try {
+      if (accion === 'rcv-ventas') {
+        const r = await traerDetalleVentasDeSii(empresa.rut, cred, empresaId, periodo);
+        return json({ ok: true, periodo, actualizado: new Date().toISOString(), ventas: r.ventas, docs: r.docs, errores: r.errores });
+      }
+      const r = await traerBheRecibidasDeSii(empresa.rut, cred, empresaId, periodo);
+      return json({ ok: true, periodo, actualizado: new Date().toISOString(), boletas: r.boletas, totales: r.totales, total: r.total });
     } catch (e) {
       const codigo = e instanceof SiiError ? e.codigo : ((e as any)?.codigo || 'SII');
       return json({ ok: false, codigo, mensaje: (e as any)?.message || 'No se pudo consultar el SII.' });

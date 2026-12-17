@@ -35,6 +35,24 @@ const docCruceKey=d=>`${+d.tipo||0}|${String(d.folio??'').trim()}|${rutClean(d.r
 function comprasSiiCruce(ym){const c=(S.rcvsii||{})[ym]||{};const reg=new Set(docsDe('compras').map(docCruceKey));
  const filas=(Array.isArray(c.compras)?c.compras:[]).map(d=>({...d,contabilizada:reg.has(docCruceKey(d))}));
  return filas.sort((a,b)=>{const fa=String(a.fecha||''),fb=String(b.fecha||'');return fa<fb?-1:fa>fb?1:(+a.folio||0)-(+b.folio||0)});}
+/* Cruce de las ventas del SII con los documentos ya registrados. Las boletas electrónicas (tipo 48)
+   el SII las informa como un total del mes: se dan por contabilizadas si las boletas registradas
+   de ese mes (resúmenes RES- o boletas individuales) suman el mismo total. */
+function ventasSiiCruce(ym){const c=(S.rcvsii||{})['ventas-'+ym]||{};const docs=docsDe('ventas');
+ const reg=new Set(docs.map(docCruceKey));
+ const bolMes=docs.filter(d=>String(d.fecha||'').slice(0,7)===ym&&[39,41,48].includes(+d.tipo));
+ const bolTotal=bolMes.reduce((s,d)=>s+(+d.total||0),0);
+ const filas=(Array.isArray(c.docs)?c.docs:[]).map(d=>{
+  if(d.agregado||+d.tipo===48)return{...d,agregado:true,contabilizada:bolMes.length>0&&Math.abs(bolTotal-(+d.total||0))<=5};
+  return{...d,contabilizada:reg.has(docCruceKey(d))};
+ });
+ return filas;}
+/* Cruce de las boletas de honorarios recibidas del SII con las registradas en la empresa:
+   mismo número de boleta y RUT del emisor. Una boleta anulada en el SII no se contabiliza. */
+const honCruceKey=h=>`${String(h.numero??h.folio??'').trim().replace(/^0+(?=\d)/,'')}|${rutClean(h.rut||'')}`;
+function honorariosSiiCruce(ym){const c=(S.rcvsii||{})['hon-'+ym]||{};
+ const reg=new Set(honDe().map(h=>honCruceKey({numero:h.numero,rut:h.rut})));
+ return (Array.isArray(c.boletas)?c.boletas:[]).map(b=>({...b,contabilizada:!b.anulada&&reg.has(honCruceKey({folio:b.folio,rut:b.rut}))}));}
 async function guardarDocs(kind,list){ // list: docs con _oldYm opcional
  const rcvM={},diaM={};const getR=y=>rcvM[y]||(rcvM[y]=clone(S.rcv[y]||{compras:[],ventas:[]}));const getD=y=>diaM[y]||(diaM[y]=clone(S.diario[y]||{asientos:[]}));
  for(const d of list)chkBloq(d.fecha,d._oldYm);const prevDocs=Object.fromEntries(docsDe(kind).filter(x=>list.some(d=>d.id===x.id)).map(x=>[x.id,clone(x)]));

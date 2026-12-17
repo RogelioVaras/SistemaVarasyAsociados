@@ -92,6 +92,36 @@ function vComprasSii(){
  }
  return `<div class="sheet"><div class="sheet-h"><h2>Facturas del SII · ${esc(lbl)}</h2><span class="sub">Registro de Compras del SII${upd?` · actualizado ${esc(upd)}`:''}</span></div><div class="sheet-b">${botones}${msg}${err}${cuerpo}</div></div>`;
 }
+/* Panel de ventas del Registro de Ventas del SII (facturas y notas documento a documento; las
+   boletas electrónicas vienen como un total del mes) con el distintivo de contabilizadas. */
+function vVentasSii(){
+ const ym=ymSel();
+ if(!ym)return `<div class="sheet"><div class="sheet-h"><h2>Ventas del SII</h2><span class="sub">Registro de Ventas</span></div><div class="sheet-b"><p class="muted" style="margin:0">Elige un mes en el selector de arriba (Mes) para ver las ventas del Registro de Ventas del SII.</p></div></div>`;
+ const cache=(S.rcvsii||{})['ventas-'+ym];const st=S.f.venSii||{};
+ const lbl=`${MESES[+ym.slice(5,7)-1]||''} ${ym.slice(0,4)}`.trim();
+ const filas=ventasSiiCruce(ym);const cont=filas.filter(x=>x.contabilizada).length,pend=filas.length-cont;
+ const ver=filas.filter(x=>!S.showImp.venSiiPend||!x.contabilizada);
+ const dt=cache&&cache.actualizado?new Date(cache.actualizado):null;
+ const upd=dt&&!isNaN(dt)?`${pad(dt.getDate())}-${pad(dt.getMonth()+1)}-${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`:'';
+ const botones=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" data-act="ven-sii"${S.ro?' disabled':''}>Traer del SII</button>${cache?`<button class="btn sm" data-act="ven-sii-pend">${S.showImp.venSiiPend?'Ver todas':'Ver solo no contabilizadas'}</button><span class="pill ok">${cont} contabilizada${cont===1?'':'s'}</span><span class="pill warn">${pend} no contabilizada${pend===1?'':'s'}</span><span class="pill acc">${filas.length} en el SII</span>`:''}</div>`;
+ const msg=st.msg?`<p class="muted" style="margin:8px 0 0"><b>${esc(st.msg)}</b></p>`:'';
+ const err=st.err?`<div class="note warn" style="margin-top:8px">${esc(st.err)}</div>`:'';
+ let cuerpo;
+ if(!cache){
+  cuerpo=`<p class="muted" style="margin:8px 0 0;font-size:12.5px">Todavía no has traído el Registro de Ventas del SII de ${esc(lbl)}. Presiona <b>Traer del SII</b>: se consulta con la conexión SII de la empresa (las credenciales se guardan en Administración → Empresas → Editar).</p>`;
+ }else if(!filas.length){
+  cuerpo=`<p class="muted" style="margin:8px 0 0">El SII no tiene ventas registradas en ${esc(lbl)}.</p>`;
+ }else{
+  const errs=(Array.isArray(cache.errores)&&cache.errores.length)?`<div class="note warn" style="margin-top:8px">El SII no entregó el detalle de algunos documentos: ${esc(cache.errores.join(' · '))}. El resumen del mes sí quedó actualizado.</div>`:'';
+  cuerpo=`${errs}<div class="scroll" style="margin-top:8px"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>RUT</th><th>Razón social / descripción</th><th class="n">Neto</th><th class="n">IVA</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody>
+  ${ver.map(d=>{const agg=!!d.agregado||+d.tipo===48;
+   return `<tr><td class="c">${agg?'—':fd(d.fecha)}</td><td><span class="pill${agg?' acc':(+d.tipo===61?' warn':'')}"${agg?' title="Comprobantes de pago electrónico"':''}>${agg?'CPE':(CORTO[d.tipo]||d.tipo)}</span></td><td class="c">${agg?'—':esc(d.folio)}</td><td class="c">${agg?'—':rutFmt(d.rut)}</td><td>${agg?`Comprobantes de pago electrónico · ${fmt(d.docs||0)} documento(s)`:esc(d.razon)}</td><td class="n">${fz(d.neto)}</td><td class="n">${fz(d.iva)}</td><td class="n">${fmt(d.total)}</td><td>${d.contabilizada?'<span class="pill ok">Contabilizada</span>':'<span class="pill warn">No contabilizada</span>'}</td><td>${d.contabilizada?'':`<button class="btn sm" data-act="ven-sii-cargar" data-k="${agg?'agg|48':esc(docCruceKey(d))}">${agg?'Registrar resumen':'Registrar'}</button>`}</td></tr>`;}).join('')}
+  ${ver.length?'':'<tr><td colspan="10" class="muted">No quedan ventas del SII sin contabilizar en este mes.</td></tr>'}
+  </tbody></table></div>
+  <p class="muted" style="margin:8px 0 0;font-size:12.5px">Contabilizada = ya existe en esta empresa el documento con el mismo tipo, folio y RUT. Las facturas y notas se listan documento a documento; las boletas electrónicas (CPE) el SII las informa como un total del mes y se contabilizan con <b>Registrar resumen</b>, que deja el resumen de boletas listo en el formulario (revisa y presiona <b>Guardar documento</b>).</p>`;
+ }
+ return `<div class="sheet"><div class="sheet-h"><h2>Ventas del SII · ${esc(lbl)}</h2><span class="sub">Registro de Ventas del SII${upd?` · actualizado ${esc(upd)}`:''}</span></div><div class="sheet-b">${botones}${msg}${err}${cuerpo}</div></div>`;
+}
 /* Los libros solo muestran la lista. Registrar la factura es una pantalla aparte (Registros).
    modo='registro' dibuja el formulario; sin modo, el libro con sus totales y exportaciones. */
 function vLibro(kind,modo){const reg=modo==='registro';const e=emp();
@@ -124,7 +154,8 @@ function vLibro(kind,modo){const reg=modo==='registro';const e=emp();
    `<a class="btn ghost" href="#${kind}">Ver el ${kind==='compras'?'libro de compras':'libro de ventas'}</a>`+
    `${kind==='ventas'?'<button class="btn" data-act="bol-res">Resumen de boletas</button>':''}`+
    `${kind==='compras'?`<button class="btn ${S.showImp.sii?'pri':''}" data-act="sii-toggle">${S.showImp.sii?'Cerrar facturas del SII':'Facturas del SII'}</button>`:''}`+
-   `<button class="btn ${S.showImp[kind]?'pri':''}" data-act="imp-toggle" data-k="${kind}">${S.showImp[kind]?'Cerrar importación':'Importar CSV del SII'}</button>`)+(kind==='compras'&&S.showImp.sii?vComprasSii():'')+imp+form+
+   `${kind==='ventas'?`<button class="btn ${S.showImp.venSii?'pri':''}" data-act="ven-sii-toggle">${S.showImp.venSii?'Cerrar ventas del SII':'Ventas del SII'}</button>`:''}`+
+   `<button class="btn ${S.showImp[kind]?'pri':''}" data-act="imp-toggle" data-k="${kind}">${S.showImp[kind]?'Cerrar importación':'Importar CSV del SII'}</button>`)+(kind==='compras'&&S.showImp.sii?vComprasSii():'')+(kind==='ventas'&&S.showImp.venSii?vVentasSii():'')+imp+form+
   (ult.length?`<div class="sheet"><div class="sheet-h"><h2>Últimos documentos registrados</h2><span class="sub">Se pueden corregir mientras el período esté abierto</span></div>
    <div class="scroll"><table><thead><tr><th>Tipo</th><th>Folio</th><th>Fecha</th><th>RUT</th><th>Razón social</th><th class="n">Total</th><th></th></tr></thead><tbody>
    ${ult.map(d=>`<tr><td class="c">${CORTO[d.tipo]||d.tipo}</td><td class="c">${esc(d.folio)}</td><td class="c">${fd(d.fecha)}</td><td class="c">${rutFmt(d.rut)}</td><td>${esc(d.razon)}</td><td class="n">${fmt(d.total)}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${bloq(d.fecha)?'<span class="pill">Cerrado</span>':`<button class="btn sm" data-act="doc-edit" data-k="${kind}" data-id="${d.id}">Editar</button>${confirmBtn('delDoc:'+kind+':'+d.id,'Eliminar')}`}</div></td></tr>`).join('')}

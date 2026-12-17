@@ -20,6 +20,39 @@ function vHistorial(){const e=emp();if(!e)return head('Historial de cambios','')
  </tbody></table></div>${log.length>300?`<p class="muted" style="padding:10px 14px;margin:0">Se muestran los 300 más recientes; exporta el CSV para ver todos.</p>`:''}`:`<div class="empty"><h3>Sin cambios registrados en ${esc(perTxt())}</h3><p>Desde esta versión se registra cada asiento, documento, liquidación y ajuste que se crea, modifica o elimina.</p></div>`}</div>`}
 
 function honFormBlank(){const [d,h]=rango();const f=hoy();return{id:null,fecha:enRango(f,[d,h])?f:d,numero:'',rut:'',nombre:'',bruto:'',retenida:'1',cuenta:claves().honGasto}}
+/* Panel de boletas de honorarios recibidas del SII (loa.sii.cl) con el distintivo de las ya
+   registradas en la empresa (mismo número de boleta y RUT del emisor). */
+function vHonorariosSii(){
+ const ym=ymSel();
+ if(!ym)return `<div class="sheet"><div class="sheet-h"><h2>Boletas de honorarios del SII</h2><span class="sub">Boletas recibidas</span></div><div class="sheet-b"><p class="muted" style="margin:0">Elige un mes en el selector de arriba (Mes) para ver las boletas de honorarios recibidas del SII.</p></div></div>`;
+ const cache=(S.rcvsii||{})['hon-'+ym];const st=S.f.honSii||{};
+ const lbl=`${MESES[+ym.slice(5,7)-1]||''} ${ym.slice(0,4)}`.trim();
+ const filas=honorariosSiiCruce(ym);const validas=filas.filter(x=>!x.anulada);
+ const cont=validas.filter(x=>x.contabilizada).length,pend=validas.length-cont,anul=filas.length-validas.length;
+ const ver=filas.filter(x=>!S.showImp.honSiiPend||(!x.contabilizada&&!x.anulada));
+ const dt=cache&&cache.actualizado?new Date(cache.actualizado):null;
+ const upd=dt&&!isNaN(dt)?`${pad(dt.getDate())}-${pad(dt.getMonth()+1)}-${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`:'';
+ const botones=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" data-act="hon-sii"${S.ro?' disabled':''}>Traer del SII</button>${cache?`<button class="btn sm" data-act="hon-sii-pend">${S.showImp.honSiiPend?'Ver todas':'Ver solo no contabilizadas'}</button><span class="pill ok">${cont} contabilizada${cont===1?'':'s'}</span><span class="pill warn">${pend} no contabilizada${pend===1?'':'s'}</span>${anul?`<span class="pill">${anul} anulada${anul===1?'':'s'}</span>`:''}<span class="pill acc">${filas.length} en el SII</span>`:''}</div>`;
+ const msg=st.msg?`<p class="muted" style="margin:8px 0 0"><b>${esc(st.msg)}</b></p>`:'';
+ const err=st.err?`<div class="note warn" style="margin-top:8px">${esc(st.err)}</div>`:'';
+ let cuerpo;
+ if(!cache){
+  cuerpo=`<p class="muted" style="margin:8px 0 0;font-size:12.5px">Todavía no has traído las boletas de honorarios del SII de ${esc(lbl)}. Presiona <b>Traer del SII</b>: se consultan con la conexión SII de la empresa (las credenciales se guardan en Administración → Empresas → Editar).</p>`;
+ }else{
+  const t=cache.totales||{};
+  const resumen=(t.honorarios||t.liquido)?`<div class="row" style="margin:10px 0 0;gap:10px;flex-wrap:wrap"><span class="muted">El SII informa: bruto ${fmt(t.honorarios||0)} · retención ${fmt(t.retencionReceptor||0)} · líquido ${fmt(t.liquido||0)}</span></div>`:'';
+  if(!filas.length){
+   cuerpo=`${resumen}<p class="muted" style="margin:8px 0 0">El SII no informa boletas de honorarios recibidas en ${esc(lbl)}.</p>`;
+  }else{
+   cuerpo=`${resumen}<div class="scroll" style="margin-top:8px"><table><thead><tr><th>Fecha</th><th>N° boleta</th><th>RUT emisor</th><th>Nombre</th><th class="n">Bruto</th><th class="n">Retención</th><th class="n">Líquido</th><th>Estado</th><th></th></tr></thead><tbody>
+   ${ver.map(b=>`<tr><td class="c">${fd(b.fecha)}</td><td class="c">${esc(b.folio)}</td><td class="c">${rutFmt(b.rut)}</td><td>${esc(b.nombre)}</td><td class="n">${fmt(b.bruto)}</td><td class="n">${fz(b.ret)}</td><td class="n">${fmt(b.liquido)}</td><td>${b.anulada?'<span class="pill">Anulada</span>':(b.contabilizada?'<span class="pill ok">Contabilizada</span>':'<span class="pill warn">No contabilizada</span>')}</td><td>${b.anulada||b.contabilizada?'':`<button class="btn sm" data-act="hon-sii-cargar" data-k="${esc(honCruceKey({folio:b.folio,rut:b.rut}))}">Registrar</button>`}</td></tr>`).join('')}
+   ${ver.length?'':'<tr><td colspan="9" class="muted">No quedan boletas del SII sin contabilizar en este mes.</td></tr>'}
+   </tbody></table></div>
+   <p class="muted" style="margin:8px 0 0;font-size:12.5px">Contabilizada = ya existe en esta empresa una boleta de honorarios registrada con el mismo número y RUT del emisor. Las anuladas no se registran. <b>Registrar</b> llena el formulario con los datos del SII; revisa la cuenta de gasto y presiona <b>Guardar boleta</b>.</p>`;
+  }
+ }
+ return `<div class="sheet"><div class="sheet-h"><h2>Boletas de honorarios del SII · ${esc(lbl)}</h2><span class="sub">Boletas de honorarios recibidas${upd?` · actualizado ${esc(upd)}`:''}</span></div><div class="sheet-b">${botones}${msg}${err}${cuerpo}</div></div>`;
+}
 /* La boleta se registra en Registros; el libro de honorarios solo lista, suma y arma la DJ 1879. */
 function vHonorarios(modo){const reg=modo==='registro';const T=reg?'Registrar boleta de honorarios':'Libro de honorarios';
  const e=emp();if(!e)return head(T,'')+noEmp();if(!ready())return loading();if(reg&&!S.f.hon)S.f.hon=honFormBlank();
@@ -35,7 +68,7 @@ function vHonorarios(modo){const reg=modo==='registro';const T=reg?'Registrar bo
  <div class="row" style="margin-top:12px"><button class="btn pri" data-act="hon-save">Guardar boleta</button><button class="btn ghost" data-act="hon-cancel">Limpiar formulario</button></div></div></div>`:'';
  const tb=sum(list,h=>h.bruto),tr=sum(list.filter(h=>h.retenida!==false),h=>h.ret);const dj=dj1879(S.anio);
  if(reg){const ult=list.slice().reverse().slice(0,6);
-  return head(T,`${esc(perTxt())} · retención ${String(tasa).replace('.',',')}% en ${S.anio}`,`<a class="btn ghost" href="#honorarios">Ver el libro de honorarios</a>`)+form+
+  return head(T,`${esc(perTxt())} · retención ${String(tasa).replace('.',',')}% en ${S.anio}`,`<a class="btn ghost" href="#honorarios">Ver el libro de honorarios</a>`+`<button class="btn ${S.showImp.honSii?'pri':''}" data-act="hon-sii-toggle">${S.showImp.honSii?'Cerrar boletas del SII':'Boletas del SII'}</button>`)+(S.showImp.honSii?vHonorariosSii():'')+form+
   (ult.length?`<div class="sheet"><div class="sheet-h"><h2>Últimas boletas registradas</h2><span class="sub">Se pueden corregir mientras el período esté abierto</span></div><div class="scroll"><table><thead><tr><th>Fecha</th><th>N°</th><th>RUT</th><th>Nombre</th><th class="n">Bruto</th><th></th></tr></thead><tbody>${ult.map(h=>`<tr><td class="c">${fd(h.fecha)}</td><td class="c">${esc(h.numero)}</td><td class="c">${rutFmt(h.rut)}</td><td>${esc(h.nombre)}</td><td class="n">${fmt(h.bruto)}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${bloq(h.fecha)?'<span class="pill">Cerrado</span>':`<button class="btn sm" data-act="hon-edit" data-id="${h.id}">Editar</button>${confirmBtn('delHon:'+h.id,'Eliminar')}`}</div></td></tr>`).join('')}</tbody></table></div></div>`:'')}
  return head(T,`${esc(perTxt())} · ${list.length} boletas · retención ${String(tasa).replace('.',',')}% en ${S.anio}`,`${csvBtn('honorarios','CSV del libro')}${csvBtn('dj1879','CSV DJ 1879')}`)+
  `<div class="kpis"><div class="kpi"><span>Bruto del período</span><b>${fmt(tb)}</b></div><div class="kpi"><span>Retención (cód. 151)</span><b>${fmt(tr)}</b><small>Se suma sola al F29 del mes</small></div><div class="kpi"><span>Líquido a pagar</span><b>${fmt(tb-tr)}</b><small>Queda en Honorarios por pagar por RUT</small></div></div>

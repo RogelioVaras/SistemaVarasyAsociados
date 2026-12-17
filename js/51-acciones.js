@@ -277,6 +277,57 @@ const A={
   const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
   S.f.compras={id:null,tipo:String(d.tipo),folio:s(d.folio),fecha:s(d.fecha),rut:rutFmt(d.rut||''),razon:s(d.razon),exento:s(d.exento),neto:s(d.neto),iva:s(d.iva),ivaNoRec:'',ivaUC:+d.ivaUC?String(d.ivaUC):'',total:s(d.total),cuenta:reglaDe('compras',d.rut)||claves().compras};
   S.showImp.sii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);toast('Factura del SII cargada en el formulario: revisa la cuenta y presiona Guardar documento.')},
+ /* Panel de ventas del SII en Registrar factura de venta y de boletas de honorarios en
+    Registrar boleta de honorarios: abrir/cerrar, filtrar, traer el mes y cargar al formulario. */
+ 'ven-sii-toggle':()=>{S.showImp.venSii=!S.showImp.venSii},
+ 'ven-sii-pend':()=>{S.showImp.venSiiPend=!S.showImp.venSiiPend},
+ 'ven-sii':async()=>{const e=emp();if(!e)return;const ym=ymSel();
+  if(!ym){toast('Elige un mes en el selector de arriba.','err');return}
+  if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
+  const f=S.f.venSii||(S.f.venSii={});f.err='';
+  if(!(e.sii&&e.sii.guardado)){f.msg='';f.err='Primero guarda las credenciales del SII en Administración → Empresas → Editar.';toast(f.err,'err');render();return}
+  f.msg='Consultando al SII…';render();
+  let r=null;try{r=await siiLlamar({accion:'rcv-ventas',empresaId:e.id,periodo:ym})}
+  catch(err){r={ok:false,mensaje:err&&err.message?err.message:'No se pudo consultar el SII.'}}
+  if(!r||!r.ok){f.msg='';f.err=(r&&r.mensaje)||'No se pudo consultar el SII.';toast(f.err,'err');render();return}
+  const ahora=r.actualizado||new Date().toISOString();
+  await putE(`rcvsii/ventas-${ym}`,{ym,tipo:'ventas',docs:r.docs||[],resumen:r.ventas||[],errores:r.errores||[],actualizado:ahora});
+  f.msg='';f.err='';const errs=(r.errores||[]).length?` (${r.errores.length} tipo(s) sin detalle)`:'';
+  toast(`Registro de Ventas del SII de ${ym}: ${(r.docs||[]).length} documento(s)${errs}`);render()},
+ 'ven-sii-cargar':t=>{const e=emp();if(!e)return;const ym=ymSel();const key=t&&t.dataset?t.dataset.k:'';
+  const filas=ventasSiiCruce(ym);
+  if(key==='agg|48'){const d=filas.find(x=>x.agregado);if(!d){toast('No encontré el resumen de boletas en los datos del SII.','err');return}
+   const resN=docsDe('ventas').filter(x=>String(x.fecha||'').slice(0,7)===ym&&/^RES-/i.test(String(x.folio||''))).length;
+   const fecha=ym===hoy().slice(0,7)?hoy():`${ym}-${pad(new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate())}`;
+   S.f.ventas={id:null,tipo:'39',folio:`RES-${ym}${resN?'-'+(resN+1):''}`,fecha,rut:'',razon:'Resumen de boletas del mes',exento:String(d.exento||''),neto:String(d.neto||''),iva:String(d.iva||''),total:String(d.total||''),cant:String(d.docs||''),cuenta:claves().ventas};
+   S.showImp.venSii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);
+   toast('Resumen de boletas del SII cargado en el formulario: revisa y presiona Guardar documento.');return}
+  const d=filas.find(x=>!x.agregado&&docCruceKey(x)===key);if(!d){toast('No encontré esa venta en los datos del SII.','err');return}
+  const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
+  S.f.ventas={id:null,tipo:String(d.tipo),folio:s(d.folio),fecha:s(d.fecha),rut:rutFmt(d.rut||''),razon:s(d.razon),exento:s(d.exento),neto:s(d.neto),iva:s(d.iva),total:s(d.total),cuenta:reglaDe('ventas',d.rut)||claves().ventas};
+  S.showImp.venSii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);
+  toast('Venta del SII cargada en el formulario: revisa la cuenta y presiona Guardar documento.')},
+ 'hon-sii-toggle':()=>{S.showImp.honSii=!S.showImp.honSii},
+ 'hon-sii-pend':()=>{S.showImp.honSiiPend=!S.showImp.honSiiPend},
+ 'hon-sii':async()=>{const e=emp();if(!e)return;const ym=ymSel();
+  if(!ym){toast('Elige un mes en el selector de arriba.','err');return}
+  if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
+  const f=S.f.honSii||(S.f.honSii={});f.err='';
+  if(!(e.sii&&e.sii.guardado)){f.msg='';f.err='Primero guarda las credenciales del SII en Administración → Empresas → Editar.';toast(f.err,'err');render();return}
+  f.msg='Consultando al SII…';render();
+  let r=null;try{r=await siiLlamar({accion:'bhe-recibidas',empresaId:e.id,periodo:ym})}
+  catch(err){r={ok:false,mensaje:err&&err.message?err.message:'No se pudo consultar el SII.'}}
+  if(!r||!r.ok){f.msg='';f.err=(r&&r.mensaje)||'No se pudo consultar el SII.';toast(f.err,'err');render();return}
+  const ahora=r.actualizado||new Date().toISOString();
+  await putE(`rcvsii/hon-${ym}`,{ym,tipo:'honorarios',boletas:r.boletas||[],totales:r.totales||{},total:r.total,actualizado:ahora});
+  f.msg='';f.err='';toast(`Boletas de honorarios del SII de ${ym}: ${(r.boletas||[]).length} boleta(s)`);render()},
+ 'hon-sii-cargar':t=>{const e=emp();if(!e)return;const ym=ymSel();const key=t&&t.dataset?t.dataset.k:'';
+  const b=honorariosSiiCruce(ym).find(x=>honCruceKey({folio:x.folio,rut:x.rut})===key);
+  if(!b){toast('No encontré esa boleta en los datos del SII.','err');return}
+  const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
+  S.f.hon={id:null,fecha:s(b.fecha),numero:s(b.folio),rut:rutFmt(b.rut||''),nombre:s(b.nombre),bruto:s(b.bruto),retenida:'1',cuenta:claves().honGasto};
+  S.showImp.honSii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);
+  toast('Boleta del SII cargada en el formulario: revisa la cuenta y presiona Guardar boleta.')},
  'imp-run':async t=>{const k=t.dataset.k;const rows=parseCSV(S.imp[k]);if(rows.length<2){toast('No encontré filas. Pega el CSV con su fila de encabezados.','err');return}
   const H=rows[0].map(norm);const ix=p=>H.findIndex(p);
   const c={tipo:ix(h=>h.startsWith('tipo doc')),rut:ix(h=>h.startsWith('rut')),razon:ix(h=>h.startsWith('razon')),folio:ix(h=>h==='folio'),fecha:ix(h=>h.startsWith('fecha docto')||h==='fecha'),exento:ix(h=>h==='monto exento'),neto:ix(h=>h==='monto neto'),

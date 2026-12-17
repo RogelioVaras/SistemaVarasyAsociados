@@ -307,6 +307,21 @@ async function rcvDetalleCompra(jar: Jar, ptrib: string, rut: { cuerpo: string; 
   if (err) throw new SiiError(err, 'SII');
   return filasDe(env);
 }
+/* Detalle de ventas del RCV: documentos uno a uno por tipo (misma forma de fila que compras). */
+async function rcvDetalleVenta(jar: Jar, ptrib: string, rut: { cuerpo: string; dv: string }, tipo: string): Promise<Json[]> {
+  const env = await sdiPost(
+    jar, '/consdcvinternetui/services/data/facadeService/getDetalleVenta',
+    'cl.sii.sdi.lob.diii.consdcv.data.api.interfaces.FacadeService/getDetalleVenta',
+    {
+      rutEmisor: rut.cuerpo, dvEmisor: rut.dv, ptributario: ptrib, estadoContab: 'REGISTRO', operacion: 'VENTA',
+      codTipoDoc: tipo, accionRecaptcha: 'RCV_DETV', tokenRecaptcha: 't-o-k-e-n-web',
+    },
+    RCV_REF,
+  );
+  const err = rechazoRcv(env);
+  if (err) throw new SiiError(err, 'SII');
+  return filasDe(env);
+}
 
 export function mapCompra(r: Json, tipo: number) {
   const rutDigits = txt(tomar(r, ['detRutDoc', 'rutDoc'])).replace(/\D/g, '');
@@ -402,4 +417,156 @@ export async function traerRcvDeSii(
   }
   try { await pedir(jar, 'https://zeusr.sii.cl/cgi_AUT2000/autTermino.cgi', { method: 'GET' }); } catch { /* ignora */ }
   return { compras, ventas, f29 };
+}
+
+/* Trae del SII el detalle de ventas del período (documento a documento, por tipo del resumen). */
+export async function traerDetalleVentasDeSii(
+  empresaRut: string,
+  cred: { rut_usuario: string; clave_cif: string },
+  empresaId: string,
+  periodo: string,
+): Promise<{ ventas: ReturnType<typeof mapVenta>[]; docs: Json[]; errores: string[] }> {
+  const ep = rutPartes(empresaRut);
+  if (!ep) throw new SiiError('El RUT de la empresa no es válido.', 'DATOS');
+  const up = rutPartes(cred.rut_usuario);
+  if (!up) throw new SiiError('El RUT guardado del usuario SII no es válido: vuelve a guardar las credenciales.', 'DATOS');
+  let clave = '';
+  try { clave = await descifrar(cred.clave_cif, empresaId); }
+  catch { throw new SiiError('No se pudo leer la credencial guardada del SII: vuelve a escribir la Clave Tributaria en Administración → Empresas → Editar.', 'DATOS'); }
+  const jar: Jar = new Map();
+  await siiLogin(jar, up, clave);
+  await demora(350);
+  const ptrib = periodo.replace('-', '');
+  const resumen = await rcvResumen(jar, 'VENTA', ptrib, ep);
+  const ventas = resumen.map(mapVenta).filter((v) => v.tipo > 0 && (v.docs > 0 || v.total !== 0));
+  const docs: Json[] = [];
+  const errores: string[] = [];
+  for (const v of ventas) {
+    const t = String(v.tipo);
+    if (v.tipo === 48) {
+      // El RCV informa las boletas electrónicas como un solo total del mes (sin detalle por documento).
+      docs.push({ tipo: 48, agregado: true, docs: v.docs, exento: v.exento, neto: v.neto, iva: v.iva, total: v.total, rut: '', razon: '', folio: '', fecha: '' });
+      continue;
+    }
+    await demora(300);
+    try {
+      const det = await rcvDetalleVenta(jar, ptrib, ep, t);
+      for (const r of det) docs.push({ ...mapCompra(r, Number(t)) });
+    } catch (e) {
+      errores.push(`${t}: ${(e as Error)?.message || 'sin detalle'}`);
+    }
+  }
+  try { await pedir(jar, 'https://zeusr.sii.cl/cgi_AUT2000/autTermino.cgi', { method: 'GET' }); } catch { /* ignora */ }
+  return { ventas, docs, errores };
+}
+
+/* ---- Boletas de honorarios electrónicas recibidas (loa.sii.cl, CGI con mapas JS incrustados) ---- */
+
+export interface BheBoleta {
+  folio: string; fecha: string; rut: string; nombre: string;
+  bruto: number; liquido: number; ret: number; estado: string; anulada: boolean; codBarras: string;
+}
+
+/* Replica en el servidor las asignaciones literales de un mapa JS incrustado (xml_values,
+   arr_informe_mensual) sin ejecutar la página: cadenas, formatMiles('n') y números simples. */
+function leerMapaInline(html: string, nombre: string): Record<string, string> | null {
+  const declarado = new RegExp(`\\b${nombre}\\s*=\\s*new\\s+Array\\s*\\(`).test(html);
+  const out: Record<string, string> = {};
+  let asignado = false;
+  const re = new RegExp(`\\b${nombre}\\s*\\[\\s*(['"])([^'"]*)\\1\\s*\\]\\s*(\\+?)=(?!=)\\s*`, 'g');
+  const FIN = '[ \\t]*(?:;|\\r?\\n|$)';
+  const COMILLA = new RegExp('^([\'"])((?:\\\\.|(?!\\1)[^\\\\])*)\\1' + FIN);
+  const MILES = new RegExp('^formatMiles\\(\\s*([\'"])(-?\\d+)\\1\\s*(?:,[^()]*)?\\)' + FIN);
+  const NUM = new RegExp('^(-?\\d+(?:\\.\\d+)?)' + FIN);
+  const literal = (rhs: string): string | undefined => {
+    const q = COMILLA.exec(rhs); if (q) return (q[2] ?? '').replace(/\\(.)/g, '$1');
+    const m = MILES.exec(rhs); if (m) return m[2];
+    const n = NUM.exec(rhs); if (n) return n[1];
+    return undefined;
+  };
+  for (let m = re.exec(html); m !== null; m = re.exec(html)) {
+    asignado = true;
+    const key = m[2] ?? '';
+    const valor = literal(html.slice(re.lastIndex, re.lastIndex + 2048));
+    if (m[3] !== '+') { if (valor === undefined) delete out[key]; else out[key] = valor; continue; }
+    const base = out[key];
+    if (base !== undefined && /^-?\d+$/.test(base) && valor !== undefined && /^-?\d+$/.test(valor)) out[key] = String(Number(base) + Number(valor));
+    else delete out[key];
+  }
+  return declarado || asignado ? out : null;
+}
+
+export async function traerBheRecibidasDeSii(
+  empresaRut: string,
+  cred: { rut_usuario: string; clave_cif: string },
+  empresaId: string,
+  periodo: string,
+): Promise<{ boletas: BheBoleta[]; totales: Json; total: number | null }> {
+  const ep = rutPartes(empresaRut);
+  if (!ep) throw new SiiError('El RUT de la empresa no es válido.', 'DATOS');
+  const up = rutPartes(cred.rut_usuario);
+  if (!up) throw new SiiError('El RUT guardado del usuario SII no es válido: vuelve a guardar las credenciales.', 'DATOS');
+  if (Number(up.cuerpo) !== Number(ep.cuerpo)) {
+    throw new SiiError('Las boletas de honorarios solo se pueden consultar con la Clave Tributaria del propio contribuyente (no sirve un mandatario).', 'SII');
+  }
+  let clave = '';
+  try { clave = await descifrar(cred.clave_cif, empresaId); }
+  catch { throw new SiiError('No se pudo leer la credencial guardada del SII: vuelve a escribir la Clave Tributaria en Administración → Empresas → Editar.', 'DATOS'); }
+  const jar: Jar = new Map();
+  await siiLogin(jar, up, clave);
+  await demora(300);
+  const [anio, mes] = periodo.split('-');
+  const boletas: BheBoleta[] = [];
+  const vistos = new Set<string>();
+  let total: number | null = null;
+  let totales: Json = {};
+  try {
+    for (let pagina = 0; pagina < 60; pagina++) {
+      if (pagina > 0) await demora(300);
+      const url = `https://loa.sii.cl/cgi_IMT/TMBCOC_InformeMensualBheRec.cgi?cbanoinformemensual=${anio}&cbmesinformemensual=${mes}&rut_arrastre=${Number(ep.cuerpo)}&dv_arrastre=${ep.dv}&pagina_solicitada=${pagina}`;
+      const r = await pedir(jar, url, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } });
+      if (/zeusr\.sii\.cl|InicioAutenticacion/i.test(r.finalUrl)) throw new SiiError('La sesión del SII no quedó activa: revisa la Clave Tributaria.', 'SII');
+      const crudo = new Uint8Array(await r.res.arrayBuffer());
+      const html = new TextDecoder('iso-8859-1').decode(crudo);
+      const meta = leerMapaInline(html, 'xml_values');
+      if (!meta) throw new SiiError('El SII no entregó el informe de boletas de honorarios del período. Verifica la sesión y el período.', 'SII');
+      if (pagina === 0) {
+        total = meta['total_boletas'] !== undefined && meta['total_boletas'] !== '' ? nro(meta['total_boletas']) : null;
+        totales = {
+          honorarios: nro(meta['suma_honorarios']), retencionReceptor: nro(meta['suma_retencion_receptor']),
+          liquido: nro(meta['suma_liquido']),
+        };
+      }
+      const filas = leerMapaInline(html, 'arr_informe_mensual') || {};
+      const porFila = new Map<number, Json>();
+      for (const [k, v] of Object.entries(filas)) {
+        const mm = /^(.+)_(\d+)$/.exec(k);
+        if (!mm) continue;
+        const i = Number(mm[2]);
+        const o = porFila.get(i) || {};
+        o[mm[1]] = v;
+        porFila.set(i, o);
+      }
+      let nuevas = 0;
+      for (const [, row] of [...porFila.entries()].sort((a, b) => a[0] - b[0])) {
+        const folio = txt(row.nroboleta).trim();
+        const rut = (txt(row.rutemisor).replace(/\D/g, '').replace(/^0+/, '') || '') + txt(row.dvemisor).trim().toUpperCase();
+        const key = `${folio}|${rut}`;
+        if (vistos.has(key)) continue;
+        vistos.add(key);
+        const estado = txt(row.estado).trim().toUpperCase();
+        boletas.push({
+          folio, fecha: fechaDmy(row.fecha_boleta), rut, nombre: txt(row.nombre_emisor).trim(),
+          bruto: nro(row.totalhonorarios), liquido: nro(row.honorariosliquidos), ret: nro(row.retencion_receptor),
+          estado, anulada: estado === 'S', codBarras: txt(row.codigobarras).trim(),
+        });
+        nuevas++;
+      }
+      if (total !== null && boletas.length >= total) break;
+      if (nuevas === 0) break;
+    }
+  } finally {
+    try { await pedir(jar, 'https://zeusr.sii.cl/cgi_AUT2000/autTermino.cgi', { method: 'GET' }); } catch { /* ignora */ }
+  }
+  return { boletas, totales, total };
 }
