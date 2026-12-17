@@ -615,11 +615,91 @@ async function pedirPortal(jar: Jar, url: string, referer: string): Promise<{ re
   return ultimo!;
 }
 
+/* ¿El texto (valor de una opción o etiqueta) corresponde al RUT de la empresa? */
+function calzaRut(texto: string, ep: { cuerpo: string; dv: string }): boolean {
+  const s = String(texto || '');
+  const full = (ep.cuerpo + ep.dv).toUpperCase();
+  const d = soloDig(s);
+  if (!d) return false;
+  const quitar = (x: string) => x.replace(/^0+/, '');
+  if (d === full || quitar(d) === quitar(full) || d === ep.cuerpo) return true;
+  const m = /(\d{1,3}(?:\.?\d{3})+)\s*-?\s*([\dkK])/.exec(s);
+  if (m) return quitar(soloDig(m[1]) + m[2].toUpperCase()) === quitar(full);
+  return false;
+}
+
+function avisoDePagina(html: string): string {
+  const m = /alert\('([\s\S]*?)'\)/i.exec(html);
+  return (m ? m[1] : html).replace(/\\n/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/* Entra a la opción del portal MIPYME (1 recibidos, 2 emitidos). El SII deja pasar directo
+   cuando la sesión es del propio contribuyente; si es de una persona autorizada (representante
+   legal) muestra la lista de empresas y hay que elegir la de esta empresa con un POST. Si el
+   SII rechaza el RUT de la empresa en este portal, lanza un aviso claro. */
+async function prepararMipe(jar: Jar, ep: { cuerpo: string; dv: string }, opcion: 1 | 2): Promise<void> {
+  const selUrl = `${MIPE}/mipeSelEmpresa.cgi?DESDE_DONDE_URL=OPCION%3D${opcion}%26TIPO%3D4`;
+  const r = await pedir(jar, selUrl, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } });
+  const html = new TextDecoder('iso-8859-1').decode(new Uint8Array(await r.res.arrayBuffer()));
+  if (/no es posible hacerlo con el/i.test(html) && /RUT y Clave/i.test(html)) {
+    throw new SiiError('El SII no permite ver los PDF con el RUT de la empresa. En Administración → Empresas → Editar guarda como Usuario SII el RUT y la Clave Tributaria de una persona autorizada (representante legal) de la empresa.', 'REPRESENTANTE');
+  }
+  if (/mipeAdminDocs(Rcp|Emi)\.cgi/i.test(html) || /mipeLaunchPage\.cgi/i.test(r.finalUrl)) return;
+  const form = /<form[^>]*>[\s\S]*?<\/form>/i.exec(html)?.[0] || '';
+  if (!form) {
+    const t = avisoDePagina(html).slice(0, 200);
+    throw new SiiError(t ? `El SII no dejó entrar al portal de facturación gratuita: ${t}` : 'El SII no dejó entrar al portal de facturación gratuita.', 'SII');
+  }
+  const action = /action=["']?([^"'\s>]+)/i.exec(form)?.[1] || '/cgi-bin/Portal001/mipeSelEmpresa.cgi';
+  const campos = new Map<string, string>();
+  for (const m of form.matchAll(/<input[^>]*>/gi)) {
+    const nom = /name=["']?([^"'\s>]*)/i.exec(m[0])?.[1] || '';
+    const val = /value=["']?([^"' >]*)/i.exec(m[0])?.[1] || '';
+    const tipo = /type=["']?([^"'\s>]*)/i.exec(m[0])?.[1]?.toLowerCase() || '';
+    if (!nom || tipo === 'submit' || tipo === 'button' || tipo === 'image') continue;
+    campos.set(nom, val);
+  }
+  let elegido: { campo: string; valor: string } | null = null;
+  for (const sel of form.matchAll(/<select[^>]*name=["']?([^"'\s>]*)[^>]*>([\s\S]*?)<\/select>/gi)) {
+    const nom = sel[1];
+    const ops = [...sel[2].matchAll(/<option[^>]*value=["']?([^"' >]*)[^>]*>([^<]*)</gi)].map((o) => ({ v: o[1].trim(), t: o[2].trim() }));
+    const hit = ops.find((o) => calzaRut(o.v, ep) || calzaRut(o.t, ep));
+    if (hit) { elegido = { campo: nom, valor: hit.v }; break; }
+    if (ops.length && !campos.has(nom)) campos.set(nom, ops[0].v);
+  }
+  if (!elegido) {
+    for (const m of form.matchAll(/<input[^>]*>/gi)) {
+      const nom = /name=["']?([^"'\s>]*)/i.exec(m[0])?.[1] || '';
+      const val = /value=["']?([^"' >]*)/i.exec(m[0])?.[1] || '';
+      const tipo = /type=["']?([^"'\s>]*)/i.exec(m[0])?.[1]?.toLowerCase() || '';
+      if (nom && tipo !== 'hidden' && calzaRut(val, ep)) { elegido = { campo: nom, valor: val }; break; }
+    }
+  }
+  if (!elegido && campos.has('RUT_EMP') && calzaRut(campos.get('RUT_EMP') || '', ep)) {
+    elegido = { campo: 'RUT_EMP', valor: campos.get('RUT_EMP') || '' };
+  }
+  if (!elegido) {
+    elegido = { campo: 'RUT_EMP', valor: `${ep.cuerpo}-${ep.dv}` };
+  }
+  campos.set(elegido.campo, elegido.valor);
+  const destino = action.startsWith('http') ? action : new URL(action, 'https://www1.sii.cl').toString();
+  const body = [...campos.entries()].map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+  await demora(400);
+  const post = await pedir(jar, destino, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://www1.sii.cl', referer: selUrl, accept: 'text/html,application/xhtml+xml' }, body,
+  });
+  const ph = new TextDecoder('iso-8859-1').decode(new Uint8Array(await post.res.arrayBuffer()));
+  if (/no es posible hacerlo con el/i.test(ph) && /RUT y Clave/i.test(ph)) {
+    throw new SiiError('El SII no permite ver los PDF con el RUT de la empresa. En Administración → Empresas → Editar guarda como Usuario SII el RUT y la Clave Tributaria de una persona autorizada (representante legal) de la empresa.', 'REPRESENTANTE');
+  }
+  await demora(500);
+}
+
 /* Busca el documento en el listado del portal de facturación gratuita (MIPYME) del mes de su
    fecha y devuelve su PDF. opcion 1 = documentos recibidos (compras), 2 = emitidos (ventas). */
-async function pdfMipe(jar: Jar, opcion: 1 | 2, p: PdfDocSii): Promise<Uint8Array> {
+async function pdfMipe(jar: Jar, ep: { cuerpo: string; dv: string }, opcion: 1 | 2, p: PdfDocSii): Promise<Uint8Array> {
   const refLanzador = `${MIPE}/mipeLaunchPage.cgi?OPCION=${opcion}&TIPO=4`;
-  await pedir(jar, `${MIPE}/mipeSelEmpresa.cgi?DESDE_DONDE_URL=OPCION%3D${opcion}%26TIPO%3D4`, { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } });
+  await prepararMipe(jar, ep, opcion);
   await demora(600);
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) ? p.fecha : '';
   let desde = '', hasta = '';
@@ -703,7 +783,7 @@ export async function bajarPdfDeSii(
       bytes = await pdfBhe(jar, p);
       nombre = `boleta_honorarios_${folioNom}_${rutNom}.pdf`;
     } else {
-      bytes = await pdfMipe(jar, p.tipoDoc === 'compra' ? 1 : 2, p);
+      bytes = await pdfMipe(jar, ep, p.tipoDoc === 'compra' ? 1 : 2, p);
       nombre = `documento_${p.tipoDoc}_${folioNom}_${rutNom}.pdf`;
     }
   } finally {
