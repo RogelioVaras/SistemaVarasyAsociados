@@ -637,6 +637,7 @@ const CONFIRM={
  delTrab:async id=>{await guardarTrab(clone(trabajadores()).filter(t=>t.id!==id));toast('Ficha eliminada; sus liquidaciones anteriores se mantienen')},
  delLiq:async tid=>{const ym=ymSel();chkBloq(ym);const doc=clone(S.remu[ym]||{});const ol=(doc.liqs||[]).find(l=>l.tid===tid);if(ol)await audit('eliminar','Liquidación',`${ol.nombre} · ${perTxt()}`,`líquido ${fmt(ol.c.liq)}`,null);doc.liqs=(doc.liqs||[]).filter(l=>l.tid!==tid);await putE(`remu/${ym}`,doc)},
  delRegla:async x=>{const [k,rut]=x.split(':');await guardarRegla(k,rut,null);toast('Regla quitada')},
+ delBregla:async k=>{await guardarReglaBanco(decodeURIComponent(k),null);toast('Regla quitada')},
  rcfgQuitar:async()=>{const cfg={...(S.resumenCfg||{}),activo:false};await put('config/resumen-cartera',cfg);S.resumenCfg=cfg;toast('Resumen diario desactivado')},
  remuEnvioQuitar:async()=>{const e=emp();if(!e)return;await saveEmp({remuEnvio:{...(e.remuEnvio||{}),activo:false}});toast('Envío de liquidaciones desactivado')},
  delMiembro:async uid=>{await quitarMiembro(S.empId,uid)},
