@@ -39,6 +39,15 @@ const KINDS=['diario','rcv','banco','renta','remu','audit'];
 /* Colecciones que se cargan igual pero no bloquean las pantallas mientras llegan. */
 const EXTRA=['semanal','rcvsii','recurrentes','terceros'];
 const tercerosLista=()=>Object.values(S.terceros||{}).filter(x=>x&&x.id);
+/* Reúne los RUT que aparecen en los documentos del SII (RCV y registros descargados):
+   ventas -> cliente, compras y boletas de honorarios -> proveedor. */
+function tercerosDesdeDocumentos(){const map={};
+ const add=(rut,razon,tipo)=>{rut=rutClean(rut||'');if(!rut||!rutOk(rut))return;const o=map[rut]||(map[rut]={rut,razon:'',cliente:false,proveedor:false});
+  const rz=String(razon||'').trim();if(rz.length>o.razon.length)o.razon=rz;o[tipo]=true};
+ const ver=(v)=>{if(!v)return;for(const d of (v.ventas||[]))add(d.rut,d.razon,'cliente');for(const d of (v.compras||[]))add(d.rut,d.razon,'proveedor');for(const h of (v.honorarios||[]))add(h.rut,h.nombre||h.razon,'proveedor')};
+ Object.values(S.rcv||{}).forEach(ver);
+ for(const v of Object.values(S.rcvsii||{})){if(!v)continue;for(const d of (v.compras||[]))add(d.rut,d.razon,'proveedor');for(const b of (v.boletas||[]))add(b.rut,b.nombre||b.razon,'proveedor')}
+ return Object.values(map).map(o=>({rut:o.rut,razon:o.razon||'Sin razón social',tipo:o.cliente&&o.proveedor?'ambos':o.proveedor?'proveedor':'cliente'}))}
 function subEmpresa(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];KINDS.concat(EXTRA).forEach(k=>S[k]={});inval();S.ed=null;S.sel={mov:null,movs:[],lin:null,docs:[]};S.ccRut=null;S.f={};aplicarRol(S.empId);
  if(!S.empId){render();return}
  if(!S.db){KINDS.concat(EXTRA).forEach(k=>{S[k]=S.local?Object.fromEntries(lsDocs(`empresas/${S.empId}/${k}/`)):{};S.loaded[k]=true});inval();render();return}

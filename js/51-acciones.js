@@ -242,6 +242,12 @@ const A={
   const ret=Math.round(bruto*tasaHon(+f.fecha.slice(0,4))/100);const h={id:f.id||uid(),fecha:f.fecha,numero:String(f.numero).trim(),rut:rutClean(f.rut),nombre:(f.nombre||'').trim(),bruto,ret,retenida:f.retenida!=='0',cuenta:f.cuenta,...(f.asientoId?{asientoId:f.asientoId}:{})};
   const old=f._oldYm;S.f.hon=null;await guardarHon(h,old);const def=claves().honGasto;
   if(h.rut&&h.cuenta&&h.cuenta!==def&&reglaDe('honorarios',h.rut)!==h.cuenta){await guardarRegla('honorarios',h.rut,h.cuenta);toast(`Boleta guardada. Las próximas boletas de ${h.nombre||rutFmt(h.rut)} irán a ${ctaTxt(h.cuenta)}.`)}else toast('Boleta guardada y centralizada')},
+ 'ter-import':async()=>{const cands=tercerosDesdeDocumentos();if(!cands.length){toast('No encontré RUT válidos en los documentos del SII. Descarga o registra facturas y boletas primero.','err');return}
+  const exist=tercerosLista();const byRut=new Map(exist.map(x=>[rutClean(x.rut),x]));let creados=0,actualizados=0;const now=new Date().toISOString();const comb=(a,b)=>a==='ambos'||b==='ambos'||a!==b?'ambos':a;
+  for(const c of cands){const ex=byRut.get(c.rut);
+   if(ex){const tipo=comb(ex.tipo||'cliente',c.tipo);const razon=String(ex.razon||'').trim()?ex.razon:c.razon;if(tipo!==ex.tipo||razon!==ex.razon){await putE(`terceros/${ex.id}`,{...ex,tipo,razon,mod:now});actualizados++}}
+   else{const id=uid();const doc={id,tipo:c.tipo,rut:c.rut,razon:c.razon,giro:'',contacto:'',email:'',telefono:'',direccion:'',comuna:'',notas:'Importado desde documentos del SII',creado:now,mod:now};await putE(`terceros/${id}`,doc);byRut.set(c.rut,doc);creados++}}
+  toast(`Fichas desde el SII: ${creados} creada(s)${actualizados?` · ${actualizados} actualizada(s)`:''} · ${cands.length} RUT encontrado(s)`)},
  'ter-new':t=>{const tp=t.dataset.tipo==='proveedor'?'proveedor':'cliente';S.f.ter={id:null,tipo:tp,rut:'',razon:'',giro:'',contacto:'',email:'',telefono:'',direccion:'',comuna:'',notas:'',_v:tp}},
  'ter-edit':t=>{const x=tercerosLista().find(y=>y.id===t.dataset.id);if(!x)return;S.f.ter={...clone(x),_v:t.dataset.v==='proveedor'?'proveedor':'cliente'}},
  'ter-cancel':()=>{S.f.ter=null},
