@@ -494,6 +494,12 @@ const A={
  'cierre-gen':async()=>{const anio=S.anio;const {L}=cierreLineas(anio);if(!L.length)return;const ex=asientoOrigen('cierre',anio);
   const a={id:ex?ex.id:uid(),numero:ex?ex.numero:nextNum(String(anio)),fecha:`${anio}-12-31`,tipo:'Cierre',glosa:`Cierre del ejercicio ${anio}`,lineas:L,origen:{kind:'cierre',anio}};
   await guardarAsiento(a,ex?ex.fecha.slice(0,7):null);toast(`Asiento de cierre N°${a.numero} ${ex?'actualizado':'creado'}`)},
+ 'cierre-borrador':async()=>{const anio=S.anio;const ym=`${anio}-12`;const {L}=cierreLineas(anio);if(!L.length){toast('No hay cuentas de resultado con saldo para cerrar.','err');return}
+  if(asientoOrigen('cierre',anio)){toast(`El asiento de cierre del ejercicio ${anio} ya existe.`,'err');return}
+  const doc=clone((S.recurrentes||{})[ym]||{ym,items:[]});doc.items=doc.items||[];
+  if(doc.items.some(x=>x.tipo==='cierre')){toast('El borrador de cierre ya está por confirmar.','err');return}
+  doc.items.push({id:uid(),tipo:'cierre',nombre:`Cierre del ejercicio ${anio}`,fecha:`${anio}-12-31`,tipoAsiento:'Cierre',glosa:`Cierre del ejercicio ${anio}`,lineas:L});
+  await putE(`recurrentes/${ym}`,doc);toast('Borrador de cierre creado: revísalo y confírmalo en Registrar comprobante contable → Asientos por confirmar.')},
  'ap-gen':async()=>{const anio=S.anio;const k=claves();const ex=asientoOrigen('cierre',anio);if(!ex)return;const l=ex.lineas.find(x=>x.cuenta===k.resultado);const r=l?(l.haber||0)-(l.debe||0):0;if(!r)return;
   const ap=asientoOrigen('apertura',anio+1);const v=Math.abs(r);const L=r>0?[{cuenta:k.resultado,debe:v,haber:0},{cuenta:k.utilidades,debe:0,haber:v}]:[{cuenta:k.utilidades,debe:v,haber:0},{cuenta:k.resultado,debe:0,haber:v}];
   const a={id:ap?ap.id:uid(),numero:ap?ap.numero:nextNum(String(anio+1)),fecha:`${anio+1}-01-01`,tipo:'Apertura',glosa:`Traspaso resultado ejercicio ${anio}`,lineas:L,origen:{kind:'apertura',anio:anio+1}};
@@ -507,11 +513,12 @@ const A={
  'pl-rec-save':async()=>{const id=(S.f.pl||{}).id;const pl=clone((emp()||{}).plantillas||[]);const p=pl.find(x=>x.id===id);if(!p){toast('Elige una plantilla.','err');return}const dia=Math.max(1,Math.min(28,Math.round(+((S.f.pl||{}).recDia||(p.rec&&p.rec.dia)||1))));p.rec={activo:true,dia};await saveEmp({plantillas:pl});toast(`Plantilla programada: se propondrá el día ${dia} de cada mes`)},
  'pl-rec-off':async()=>{const id=(S.f.pl||{}).id;const pl=clone((emp()||{}).plantillas||[]);const p=pl.find(x=>x.id===id);if(!p)return;delete p.rec;await saveEmp({plantillas:pl});toast('Programación quitada')},
  'rec-confirm':async t=>{const ym=t.dataset.ym;const doc=clone((S.recurrentes||{})[ym]||{});const items=doc.items||[];const it=items.find(x=>x.id===t.dataset.id);if(!it)return;
+  if(it.tipo==='cierre'&&asientoOrigen('cierre',+String(ym).slice(0,4))){toast('El asiento de cierre de ese ejercicio ya existe.','err');return}
   if(bloq(String(it.fecha).slice(0,7))){toast('El período está cerrado.','err');return}
-  const a={id:uid(),numero:nextNum(String(it.fecha).slice(0,4)),fecha:it.fecha,tipo:it.tipoAsiento||'Traspaso',glosa:it.glosa||it.nombre||'Asiento recurrente',lineas:it.lineas,origen:it.tipo==='dep'?{kind:'dep',ym}:{kind:'recurrente',plantillaId:it.plantillaId,ym}};
+  const a={id:uid(),numero:nextNum(String(it.fecha).slice(0,4)),fecha:it.fecha,tipo:it.tipoAsiento||'Traspaso',glosa:it.glosa||it.nombre||'Asiento recurrente',lineas:it.lineas,origen:it.tipo==='dep'?{kind:'dep',ym}:it.tipo==='cierre'?{kind:'cierre',anio:+String(ym).slice(0,4)}:{kind:'recurrente',plantillaId:it.plantillaId,ym}};
   await guardarAsiento(a,null);doc.items=items.filter(x=>x.id!==it.id);await putE(`recurrentes/${ym}`,doc);toast(`Asiento N°${a.numero} confirmado y contabilizado`)},
  'rec-confirm-all':async t=>{const ym=t.dataset.ym;const doc=clone((S.recurrentes||{})[ym]||{});const items=doc.items||[];if(!items.length)return;if(bloq(ym)){toast('El período está cerrado.','err');return}
-  let n=0;for(const it of items.slice()){if(bloq(String(it.fecha).slice(0,7)))continue;const a={id:uid(),numero:nextNum(String(it.fecha).slice(0,4)),fecha:it.fecha,tipo:it.tipoAsiento||'Traspaso',glosa:it.glosa||it.nombre||'Asiento recurrente',lineas:it.lineas,origen:it.tipo==='dep'?{kind:'dep',ym}:{kind:'recurrente',plantillaId:it.plantillaId,ym}};await guardarAsiento(a,null);n++}
+  let n=0;for(const it of items.slice()){if(bloq(String(it.fecha).slice(0,7)))continue;if(it.tipo==='cierre'&&asientoOrigen('cierre',+String(ym).slice(0,4)))continue;const a={id:uid(),numero:nextNum(String(it.fecha).slice(0,4)),fecha:it.fecha,tipo:it.tipoAsiento||'Traspaso',glosa:it.glosa||it.nombre||'Asiento recurrente',lineas:it.lineas,origen:it.tipo==='dep'?{kind:'dep',ym}:it.tipo==='cierre'?{kind:'cierre',anio:+String(ym).slice(0,4)}:{kind:'recurrente',plantillaId:it.plantillaId,ym}};await guardarAsiento(a,null);n++}
   doc.items=[];await putE(`recurrentes/${ym}`,doc);toast(n?`${n} asiento(s) confirmados y contabilizados`:'Sin asientos para confirmar')},
  'rec-discard':async t=>{const ym=t.dataset.ym;const doc=clone((S.recurrentes||{})[ym]||{});doc.items=(doc.items||[]).filter(x=>x.id!==t.dataset.id);await putE(`recurrentes/${ym}`,doc);toast('Propuesta descartada')},
  'pl-usar':()=>{const id=(S.f.pl||{}).id;const p=((emp()||{}).plantillas||[]).find(x=>x.id===id);if(!p){toast('Elige una plantilla.','err');return}

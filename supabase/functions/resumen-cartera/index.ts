@@ -104,6 +104,14 @@ async function actualizarIndicadores(iso: string): Promise<{ cambios: string[]; 
   return { cambios, uf: ufCur ? ufCur.valor : (cfg.uf[ym] ?? null), utm: utmCur ? utmCur.valor : (cfg.utm[ym] ?? null) };
 }
 
+async function actualizarEmpresaDoc(id: string, data: any): Promise<void> {
+  const r = await fetch(`${urlBase()}/rest/v1/documentos?path=eq.${encodeURIComponent('empresas/' + id)}`, {
+    method: 'PATCH', headers: { ...cabSrv(), Prefer: 'return=minimal' },
+    body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
+  });
+  if (!r.ok) throw new Error('No se pudo actualizar la empresa.');
+}
+
 /* ---- Fechas ---- */
 
 const prevYm = (ym: string) => {
@@ -208,6 +216,19 @@ async function alertasDeEmpresa(id: string, data: any, ym: string, iso: string):
   if (activos && !liqs.length) out.push({ nivel: 'media', texto: `Remuneraciones del mes sin calcular (${activos} trabajador(es))` });
   if (liqs.length && !remuCentralizada) out.push({ nivel: 'media', texto: 'Remuneraciones calculadas sin centralizar (falta el comprobante del mes)' });
 
+  // Declaraciones juradas próximas (misma tabla que el Calendario tributario)
+  {
+    const anioIso = Number(iso.slice(0, 4));
+    const DJ: Record<number, Record<string, string>> = { 2027: { '1879': '03-29', '1887': '03-29', '1847': '06-30', '1926': '06-30', 'F22': '04-30' } };
+    const DJT: Record<string, string> = { '1879': 'DJ 1879 (retenciones de honorarios)', '1887': 'DJ 1887 (sueldos)', '1847': 'DJ 1847 (balance de 8 columnas)', '1926': 'DJ 1926 (base imponible y pérdidas)', 'F22': 'Formulario 22 (renta anual)' };
+    const tabla = DJ[anioIso] || DJ[2027];
+    for (const [dj, md] of Object.entries(tabla)) {
+      const fecha = `${anioIso}-${md}`; const d = diasEntre(iso, fecha); if (d < 0 || d > 30) continue;
+      if (tareas[`${dj}-AT${anioIso}`]) continue;
+      out.push({ nivel: 'media', texto: `${DJT[dj]} vence el ${fecha} (en ${d} día(s)): prepara el borrador` });
+    }
+  }
+
   // Asientos recurrentes o depreciación propuestos pendientes de confirmar
   try {
     const rec = await docDe(`empresas/${id}/recurrentes/${ym}`);
@@ -227,6 +248,15 @@ async function revisarCartera(iso: string) {
     const id = String(d.path || '').split('/')[1];
     if (!id) continue;
     const data = d.data || {};
+    // Si el período del mes anterior ya está cerrado, el F29 se marca solo en el calendario.
+    const prevMes = prevYm(ym);
+    if (data.cerradoHasta && String(data.cerradoHasta) >= prevMes) {
+      const tareas = data.tareas || {};
+      if (!tareas['F29-' + prevMes]) {
+        data.tareas = { ...tareas, ['F29-' + prevMes]: true };
+        try { await actualizarEmpresaDoc(id, data); } catch { /* no bloquea el resumen */ }
+      }
+    }
     let alertas: Alerta[] = [];
     try {
       alertas = await alertasDeEmpresa(id, data, ym, iso);
