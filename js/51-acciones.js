@@ -224,6 +224,15 @@ const A={
  'ed-print':async()=>{if(!S.ed||!S.ed.id){toast('Primero guarda el comprobante; después puedes descargarlo.','err');return}await exportPDF('comprobante',S.ed.id)},
  'ed-pdf':async t=>{await exportPDF('comprobante',t.dataset.id)},
  'ed-addl':()=>{S.ed.lineas.push({cuenta:'',debe:'',haber:'',glosa:''})},
+ /* Elige un documento pendiente para una línea de Clientes o Proveedores del comprobante:
+    llena el RUT auxiliar y el Doc N° (folio), y el monto si la línea está vacía. */
+ 'ed-doc':t=>{const i=+t.dataset.i;const ed=S.ed;const l=ed&&ed.lineas[i];if(!l)return;const k=claves();const esCli=l.cuenta===k.clientes;
+  const hasta=(ed.fecha&&ed.fecha>hoy())?ed.fecha:hoy();
+  const d=facturasDe(esCli?'ventas':'compras',hasta,{exAsiento:ed.id||null}).find(x=>x.id===t.dataset.id);
+  if(!d){toast('No encontré el documento entre los pendientes.','err');return}
+  l.rut=rutFmt(d.rut);l.ref=String(d.folio);
+  if(!pn(l.debe)&&!pn(l.haber)){if(esCli){l.haber=d.pend?String(d.pend):'';l.debe=''}else{l.debe=d.pend?String(d.pend):'';l.haber=''}}
+  toast(`Línea ${i+1}: ${CORTO[d.tipo]||d.tipo} N°${d.folio} ${d.razon||''} · pendiente ${fmt(d.pend)}`)},
  'ed-dell':t=>{S.ed.lineas.splice(+t.dataset.i,1)},
  'ed-cancel':()=>{S.ed=null},
  'ed-save':async()=>{const ed=S.ed;if(!ed.fecha){toast('Falta la fecha.','err');return}if(!ed.glosa.trim()){toast('Escribe una glosa para el asiento.','err');return}

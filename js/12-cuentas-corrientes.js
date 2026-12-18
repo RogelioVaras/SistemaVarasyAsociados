@@ -5,8 +5,8 @@ const auxCtas=()=>plan().filter(c=>esAux(c.codigo));
 const esDeudora=c=>{const x=cm()[c];return !!x&&['AC','ANC'].includes(x.grupo)};
 function nombresRut(){const m={};for(const k of ['compras','ventas'])docsDe(k).forEach(d=>{if(d.rut&&d.razon)m[rutClean(d.rut)]=d.razon});
  for(const h of honDe()){const r=rutClean(h.rut);if(r&&h.nombre&&!m[r])m[r]=h.nombre}return m}
-function ctacte(cta,hasta){const deud=esDeudora(cta);const docMap={};for(const k of ['compras','ventas'])docsDe(k).forEach(d=>docMap[d.id]=d);const by={};
- for(const a of asientos()){if(a.fecha>hasta)break;if(a.origen&&a.origen.kind==='cierre')continue;(a.lineas||[]).forEach((l,i)=>{if(l.cuenta!==cta)return;const od=a.origen&&a.origen.docId?docMap[a.origen.docId]:null;
+function ctacte(cta,hasta,exId){const deud=esDeudora(cta);const docMap={};for(const k of ['compras','ventas'])docsDe(k).forEach(d=>docMap[d.id]=d);const by={};
+ for(const a of asientos()){if(a.fecha>hasta)break;if(exId&&a.id===exId)continue;if(a.origen&&a.origen.kind==='cierre')continue;(a.lineas||[]).forEach((l,i)=>{if(l.cuenta!==cta)return;const od=a.origen&&a.origen.docId?docMap[a.origen.docId]:null;
   const rut=rutClean(l.rut||(od&&od.rut))||'SINRUT';const ref=String(l.ref||(od&&od.folio)||'');const v=Math.round(deud?(+l.debe||0)-(+l.haber||0):(+l.haber||0)-(+l.debe||0));if(!v)return;
   const g=by[rut]||(by[rut]={rut,mov:[]});g.mov.push({k:a.id+':'+i,aid:a.id,fecha:a.fecha,numero:a.numero,glosa:a.glosa,ref,v,doc:od})})}
  const out=[];for(const g of Object.values(by)){const cargos=g.mov.filter(m=>m.v>0).map(m=>({...m,pend:m.v}));const abonos=g.mov.filter(m=>m.v<0).map(m=>({...m,rest:-m.v,aplic:[]}));
@@ -21,8 +21,9 @@ function ctacte(cta,hasta){const deud=esDeudora(cta);const docMap={};for(const k
    Un documento que todavía no se ha centralizado aparece completo como pendiente. */
 function facturasDe(kind,hasta,opciones){
  const plazo=Math.max(1,Math.round(+((opciones||{}).plazo)||30));
+ const exAsiento=(opciones||{}).exAsiento||null;
  const cta=kind==='ventas'?claves().clientes:claves().proveedores;
- const porRut={};ctacte(cta,hasta).forEach(g=>{porRut[g.rut]=g});
+ const porRut={};ctacte(cta,hasta,exAsiento).forEach(g=>{porRut[g.rut]=g});
  const refsContadas=new Set();Object.values(porRut).forEach(g=>(g.cargos||[]).forEach(c=>refsContadas.add(String(c.ref))));
  const out=[];
  /* La antigüedad se mide hasta hoy, salvo que el informe se corte antes. */
