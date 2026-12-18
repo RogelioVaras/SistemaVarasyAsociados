@@ -31,7 +31,7 @@ const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','
 const MAYOR_TODAS='__todas__';
 const VIEWS=[
  ['Inicio',[['resumen','Resumen'],['cartera','Panel de cartera'],['calendario','Calendario tributario']]],
- ['Registros',[['reg-compra','Factura de compra'],['reg-venta','Factura de venta'],['reg-honorarios','Boleta de honorarios'],['buzon','Buzón de facturas'],['comprobante','Comprobante contable'],['activo','Activo fijo']]],
+ ['Registros',[['clientes','Clientes'],['proveedores','Proveedores'],['reg-compra','Factura de compra'],['reg-venta','Factura de venta'],['reg-honorarios','Boleta de honorarios'],['buzon','Buzón de facturas'],['comprobante','Comprobante contable'],['activo','Activo fijo']]],
  ['Libros contables',[['diario','Libro diario'],['mayor','Libro mayor'],['compras','Libro de compras'],['ventas','Libro de ventas'],['honorarios','Libro de honorarios']]],
  ['Tesorería',[['ctacte','Cuentas corrientes'],['banco','Conciliación bancaria']]],
  ['Remuneraciones',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización'],['env-liq','Enviar liquidaciones']]],

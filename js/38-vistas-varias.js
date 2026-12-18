@@ -115,3 +115,25 @@ function vAlmacen(){const e=emp();if(!e||!ready())return'';const rows=[];for(con
  ${top.map(r=>{const pc=r.b/MAX*100;return `<tr><td>${LBL[r.k]}</td><td class="c">${esc(r.id)}</td><td class="n">${(r.b/1024).toFixed(1).replace('.',',')} KB</td><td><span class="pill ${pc>75?'bad':pc>50?'warn':'ok'}">${pc.toFixed(1).replace('.',',')}%</span></td></tr>`}).join('')||'<tr><td colspan="4" class="muted">Sin datos aún.</td></tr>'}
  </tbody></table></div><p class="muted" style="font-size:12.5px;margin:0;padding:10px 14px">El libro diario se divide solo en partes cuando un mes se llena. En compras y ventas, registra las boletas como resumen diario o mensual para no llenar el mes.</p></div>`}
 
+/* ---- Fichas de clientes y proveedores ---- */
+function vTerceros(tipo){const e=emp();if(!e)return head(tipo==='cliente'?'Clientes':'Proveedores','')+noEmp();if(!ready())return loading();
+ const titulo=tipo==='cliente'?'Clientes':'Proveedores';const f=S.f.ter;const mostrarForm=!!(f&&f._v===tipo);
+ const list=tercerosLista().filter(x=>x.tipo===tipo||x.tipo==='ambos').sort((a,b)=>String(a.razon||'').localeCompare(String(b.razon||'')));
+ const docs=docsDe(tipo==='cliente'?'ventas':'compras');const uso={};for(const d of docs){const r=rutClean(d.rut);if(!r)continue;const u=uso[r]||(uso[r]={n:0,total:0});u.n++;u.total+=Math.abs(+d.total||0)}
+ const form=mostrarForm?`<div class="sheet"><div class="sheet-h"><h2>${f.id?'Editar ficha':'Nueva ficha de '+(tipo==='cliente'?'cliente':'proveedor')}</h2></div><div class="sheet-b"><div class="form">
+  <label>RUT<input id="ter-rut" data-f="ter.rut" value="${esc(f.rut?rutFmt(f.rut):'')}" placeholder="12.345.678-5"></label>
+  <label class="wide">Razón social o nombre<input id="ter-razon" data-f="ter.razon" value="${esc(f.razon||'')}"></label>
+  <label>Tipo<select id="ter-tipo" data-f="ter.tipo">${[['cliente','Cliente'],['proveedor','Proveedor'],['ambos','Cliente y proveedor']].map(([v,t])=>`<option value="${v}" ${f.tipo===v?'selected':''}>${t}</option>`).join('')}</select></label>
+  <label>Giro<input id="ter-giro" data-f="ter.giro" value="${esc(f.giro||'')}"></label>
+  <label>Contacto<input id="ter-contacto" data-f="ter.contacto" value="${esc(f.contacto||'')}"></label>
+  <label>Correo<input id="ter-email" data-f="ter.email" value="${esc(f.email||'')}"></label>
+  <label>Teléfono<input id="ter-telefono" data-f="ter.telefono" value="${esc(f.telefono||'')}"></label>
+  <label>Dirección<input id="ter-dir" data-f="ter.direccion" value="${esc(f.direccion||'')}"></label>
+  <label>Comuna<input id="ter-comuna" data-f="ter.comuna" value="${esc(f.comuna||'')}"></label>
+  <label class="wide">Notas<input id="ter-notas" data-f="ter.notas" value="${esc(f.notas||'')}"></label>
+ </div><p class="muted" style="font-size:12.5px;margin:10px 0 0">La ficha guarda los datos del cliente o proveedor para reutilizarlos y ordenar tus facturas y cuentas corrientes por RUT.</p>
+ <div class="row" style="margin-top:12px"><button class="btn pri" data-act="ter-save">Guardar ficha</button><button class="btn ghost" data-act="ter-cancel">Cancelar</button></div></div></div>`:'';
+ return head(titulo,`${list.length} ficha(s) · datos del ${tipo==='cliente'?'cliente':'proveedor'} y su movimiento en facturas`,`${mostrarForm?'':'<button class="btn pri" data-act="ter-new" data-tipo="'+tipo+'">Nueva ficha</button>'}`)+form+
+ `<div class="sheet">${list.length?`<div class="scroll"><table><thead><tr><th>RUT</th><th>${tipo==='cliente'?'Cliente':'Proveedor'}</th><th>Giro</th><th>Contacto</th><th>Comuna</th><th class="n">${tipo==='cliente'?'Facturas emitidas':'Facturas recibidas'}</th><th></th></tr></thead><tbody>
+ ${list.map(x=>{const u=uso[rutClean(x.rut)]||{n:0,total:0};return `<tr><td class="c mono">${rutFmt(x.rut)}</td><td><b>${esc(x.razon||'')}</b>${x.tipo==='ambos'?' <span class="pill">Cliente y proveedor</span>':''}</td><td>${esc(x.giro||'')}</td><td>${esc([x.email,x.telefono,x.contacto].filter(Boolean).join(' · '))}</td><td>${esc(x.comuna||'')}</td><td class="n">${u.n?`${u.n} · ${fmt(u.total)}`:'—'}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm" data-act="ter-edit" data-id="${x.id}" data-v="${tipo}">Editar</button>${confirmBtn('delTer:'+x.id,'Eliminar')}</div></td></tr>`}).join('')}
+ </tbody></table></div>`:`<div class="empty"><h3>Sin ${tipo==='cliente'?'clientes':'proveedores'} registrados</h3><p>Crea una ficha con el RUT y los datos principales para tenerlos a mano al registrar facturas y revisar cuentas corrientes.</p></div>`}</div>`}

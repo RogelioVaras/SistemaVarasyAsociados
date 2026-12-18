@@ -242,6 +242,14 @@ const A={
   const ret=Math.round(bruto*tasaHon(+f.fecha.slice(0,4))/100);const h={id:f.id||uid(),fecha:f.fecha,numero:String(f.numero).trim(),rut:rutClean(f.rut),nombre:(f.nombre||'').trim(),bruto,ret,retenida:f.retenida!=='0',cuenta:f.cuenta,...(f.asientoId?{asientoId:f.asientoId}:{})};
   const old=f._oldYm;S.f.hon=null;await guardarHon(h,old);const def=claves().honGasto;
   if(h.rut&&h.cuenta&&h.cuenta!==def&&reglaDe('honorarios',h.rut)!==h.cuenta){await guardarRegla('honorarios',h.rut,h.cuenta);toast(`Boleta guardada. Las próximas boletas de ${h.nombre||rutFmt(h.rut)} irán a ${ctaTxt(h.cuenta)}.`)}else toast('Boleta guardada y centralizada')},
+ 'ter-new':t=>{const tp=t.dataset.tipo==='proveedor'?'proveedor':'cliente';S.f.ter={id:null,tipo:tp,rut:'',razon:'',giro:'',contacto:'',email:'',telefono:'',direccion:'',comuna:'',notas:'',_v:tp}},
+ 'ter-edit':t=>{const x=tercerosLista().find(y=>y.id===t.dataset.id);if(!x)return;S.f.ter={...clone(x),_v:t.dataset.v==='proveedor'?'proveedor':'cliente'}},
+ 'ter-cancel':()=>{S.f.ter=null},
+ 'ter-save':async()=>{const f=S.f.ter||{};const rut=rutClean(f.rut||'');if(!rutOk(rut)){toast('Escribe un RUT válido con su dígito verificador.','err');return}if(!String(f.razon||'').trim()){toast('Falta la razón social o nombre.','err');return}
+  const otra=tercerosLista().find(x=>x.id!==f.id&&rutClean(x.rut)===rut);if(otra){toast('Ya existe una ficha con ese RUT: edítala en vez de crear otra.','err');return}
+  const tipo=['cliente','proveedor','ambos'].includes(f.tipo)?f.tipo:'cliente';const id=f.id||uid();const now=new Date().toISOString();
+  const doc={id,tipo,rut,razon:String(f.razon||'').trim(),giro:String(f.giro||'').trim(),contacto:String(f.contacto||'').trim(),email:String(f.email||'').trim(),telefono:String(f.telefono||'').trim(),direccion:String(f.direccion||'').trim(),comuna:String(f.comuna||'').trim(),notas:String(f.notas||''),creado:f.creado||now,mod:now};
+  await putE(`terceros/${id}`,doc);S.f.ter=null;toast(f.id?'Ficha actualizada':'Ficha creada')},
  'af-new':()=>{const [d,h]=rango();const f=hoy();const c=plan().find(x=>x.grupo==='ANC'&&!/depreci/i.test(x.nombre));S.f.af={id:null,nombre:'',cuenta:c?c.codigo:'',fecha:enRango(f,[d,h])?f:d,valor:'',vida:'',residual:'1',trib:'normal',baja:''}},
  'af-desde':t=>{const d=docsDe('compras').find(x=>x.id===t.dataset.id);if(!d)return;S.f.af={id:null,nombre:`${d.razon||'Bien'} · ${CORTO[d.tipo]||d.tipo} ${d.folio}`,cuenta:d.cuenta,fecha:d.fecha,valor:String((+d.neto||0)+(+d.exento||0)),vida:'',residual:'1',trib:(emp().regimen||'').startsWith('14 D')?'instantanea':'normal',baja:'',docId:d.id};window.scrollTo(0,0)},
  'af-edit':t=>{const b=bienes().find(x=>x.id===t.dataset.id);if(!b)return;S.f.af={...clone(b),valor:String(b.valor),vida:String(b.vida),residual:String(b.residual??1)};window.scrollTo(0,0)},
@@ -454,7 +462,8 @@ const A={
   for(const r of body){const fecha=parseFecha(r[c.fecha]);if(!fecha)continue;let monto=c.monto>=0?pn(r[c.monto]):Math.abs(pn(r[c.abono]))-Math.abs(pn(r[c.cargo]));monto=Math.round(monto);if(!monto)continue;(by[fecha.slice(0,7)]||(by[fecha.slice(0,7)]=[])).push({id:uid(),fecha,desc:c.desc>=0?r[c.desc]:'',monto,cuenta:cta,match:null,...sello()});n++}
   if(!n){toast('No encontré movimientos con fecha y monto.','err');return}
   for(const [y,list] of Object.entries(by))await putMovs(y,o=>o.movs.push(...list));S.imp.cartola='';S.showImp.cartola=false;toast(`${n} movimientos importados`)},
- 'mov-sel':t=>{const id=t.dataset.id;const a=Array.isArray(S.sel.movs)?S.sel.movs.slice():[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);S.sel.movs=a;S.sel.mov=a.length===1?a[0]:null},
+ 'mov-sel':t=>{const id=t.dataset.id;const a=Array.isArray(S.sel.movs)?S.sel.movs.slice():[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);S.sel.movs=a;S.sel.mov=a.length===1?a[0]:null;S.sel.docs=[]},
+ 'cont-doc-sel':t=>{const id=t.dataset.id;const a=Array.isArray(S.sel.docs)?S.sel.docs.slice():[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);S.sel.docs=a},
  'mov-sel-clear':()=>{S.sel.movs=[];S.sel.mov=null},
  'lin-sel':t=>{S.sel.lin=S.sel.lin===t.dataset.id?null:t.dataset.id},
  'conc':async()=>{const ids=Array.isArray(S.sel.movs)?S.sel.movs:[],k=S.sel.lin;const movs=ids.map(id=>movsTodos().find(x=>x.id===id)).filter(m=>m&&!m.match);
@@ -463,7 +472,7 @@ const A={
   const l=lineasBanco(cta,rango()[1]).find(x=>x.k===k);if(!l){toast('La partida del libro ya no está pendiente.','err');return}
   const sm=Math.round(sum(movs,m=>+m.monto||0));
   if(Math.round(l.monto)!==sm){toast(`La suma de los movimientos del banco (${fmt(sm)}) no coincide con la partida del libro (${fmt(l.monto)}).`,'err');return}
-  S.sel={mov:null,movs:[],lin:null};const porYm={};for(const m of movs){(porYm[m._ym]||(porYm[m._ym]=[])).push(m.id)}
+  S.sel={mov:null,movs:[],lin:null,docs:[]};const porYm={};for(const m of movs){(porYm[m._ym]||(porYm[m._ym]=[])).push(m.id)}
   for(const [ym,list] of Object.entries(porYm))await putMovs(ym,o=>o.movs.forEach(x=>{if(list.includes(x.id))x.match=k}));
   toast(`${movs.length} movimiento(s) del banco conciliados con la partida N°${l.numero}${movs.length>1?' · suma '+fmt(sm):''}`)},
  'conc-auto':async()=>{const cta=bancoCta();const ym=ymSel();const [,h]=rango();const all=movsTodos().filter(m=>m.cuenta===cta);const used=new Set(all.filter(m=>m.match).map(m=>m.match));
@@ -478,8 +487,13 @@ const A={
  'banco-regla-add':async()=>{const f=S.f.bregla||{};if(!bancoNorm(f.texto)){toast('Escribe una palabra clave de la descripción del banco.','err');return}if(!f.cuenta||!cm()[f.cuenta]){toast('Elige una cuenta.','err');return}const k=await guardarReglaBanco(f.texto,f.cuenta);S.f.bregla={texto:'',cuenta:f.cuenta};toast(`Regla guardada: los movimientos que digan “${k}” irán a ${ctaTxt(f.cuenta)}`)},
  'banco-regla-del':async t=>{await guardarReglaBanco(decodeURIComponent(t.dataset.id),null);toast('Regla quitada')},
  'desconc':async t=>{const m=movsTodos().find(x=>x.id===t.dataset.id);if(!m)return;await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=null})},
- 'conc-cobrar':async t=>{const id=t.dataset.id;const m=movsTodos().find(x=>x.id===id);const doc=docsDe('ventas').find(d=>d.id===t.dataset.doc);if(!m||!doc){toast('No se encontró el movimiento o la venta.','err');return}S.sel={mov:null,movs:[],lin:null};await cobrarMov(m,doc);toast(`Cobro registrado: ${CORTO[doc.tipo]||doc.tipo} N°${doc.folio} ${doc.razon||''}`)},
- 'mov-cont':async()=>{const m=movsTodos().find(x=>x.id===S.sel.mov);if(!m)return;const contra=(S.f.cont||{}).cuenta||plan().find(c=>c.codigo!==m.cuenta).codigo;S.sel={mov:null,movs:[],lin:null};const a=await asientoDeMov(m,contra);
+ 'conc-cobrar':async t=>{const id=t.dataset.id;const m=movsTodos().find(x=>x.id===id);const doc=docsDe('ventas').find(d=>d.id===t.dataset.doc);if(!m||!doc){toast('No se encontró el movimiento o la venta.','err');return}S.sel={mov:null,movs:[],lin:null,docs:[]};await cobrarMov(m,doc);toast(`Cobro registrado: ${CORTO[doc.tipo]||doc.tipo} N°${doc.folio} ${doc.razon||''}`)},
+ 'mov-cont':async()=>{const m=movsTodos().find(x=>x.id===S.sel.mov);if(!m)return;const contra=(S.f.cont||{}).cuenta||plan().find(c=>c.codigo!==m.cuenta).codigo;const k=claves();let docsSel=[];
+  if(contra===k.clientes||contra===k.proveedores){const kind=contra===k.clientes?'ventas':'compras';const pend=facturasDe(kind,rango()[1]).filter(d=>d.pend>0&&d.centralizada);docsSel=(Array.isArray(S.sel.docs)?S.sel.docs:[]).map(id=>pend.find(d=>d.id===id)).filter(Boolean);
+   if(!docsSel.length){toast('Marca al menos un documento pendiente de pago en la lista.','err');return}
+   const sm=Math.round(sum(docsSel,d=>d.pend)),mv=Math.abs(Math.round(+m.monto||0));
+   if(Math.round(sm)!==mv&&!(docsSel.length===1&&mv<Math.round(sm))){toast(`El monto del movimiento (${fmt(mv)}) no coincide con los documentos marcados (${fmt(sm)}).`,'err');return}}
+  S.sel={mov:null,movs:[],lin:null,docs:[]};const a=await asientoDeMov(m,contra,docsSel);
   const partes=bancoNorm(m.desc).split(' ').filter(Boolean);let aviso='';
   if(partes.length>=2){const clave=await guardarReglaBanco(m.desc,contra);if(clave)aviso=`. Regla guardada: los movimientos que digan “${clave}” irán a ${ctaTxt(contra)}`}
   toast(`Asiento N°${a.numero} creado y conciliado`+aviso)},
@@ -579,6 +593,7 @@ const CONFIRM={
  delAj:async id=>{const y=String(S.anio);const o=clone(S.renta[y]||{});o.ajustes=(o.ajustes||[]).filter(a=>a.id!==id);await putE(`renta/${y}`,o)},
  delPl:async id=>{S.f.pl=null;await saveEmp({plantillas:clone((emp()||{}).plantillas||[]).filter(p=>p.id!==id)});toast('Plantilla eliminada')},
  delHon:async id=>{await borrarHon(id);toast('Boleta y su asiento eliminados')},
+ delTer:async id=>{await del(ep(`terceros/${id}`));toast('Ficha eliminada')},
  delAf:async id=>{await guardarBienes(clone(bienes()).filter(b=>b.id!==id));toast('Bien eliminado')},
  delTrab:async id=>{await guardarTrab(clone(trabajadores()).filter(t=>t.id!==id));toast('Ficha eliminada; sus liquidaciones anteriores se mantienen')},
  delLiq:async tid=>{const ym=ymSel();chkBloq(ym);const doc=clone(S.remu[ym]||{});const ol=(doc.liqs||[]).find(l=>l.tid===tid);if(ol)await audit('eliminar','Liquidación',`${ol.nombre} · ${perTxt()}`,`líquido ${fmt(ol.c.liq)}`,null);doc.liqs=(doc.liqs||[]).filter(l=>l.tid!==tid);await putE(`remu/${ym}`,doc)},
@@ -606,6 +621,6 @@ const CONFIRM={
   if(S.f.sem)S.f.sem.envOpen=false;
   toast('Programación de envío quitada')},
  'inv-mail':async t=>{const r=await enviarInvitacion(S.empId,t.dataset.email);toast(r.ok?'Correo enviado a '+t.dataset.email:'No se pudo enviar: '+r.mensaje,r.ok?'':'err')},
- delMov:async id=>{const m=movsTodos().find(x=>x.id===id);if(!m)return;if(S.sel.mov===id)S.sel.mov=null;if(Array.isArray(S.sel.movs))S.sel.movs=S.sel.movs.filter(x=>x!==id);await putMovs(m._ym,o=>{o.movs=o.movs.filter(y=>y.id!==id)})}
+ delMov:async id=>{const m=movsTodos().find(x=>x.id===id);if(!m)return;if(S.sel.mov===id)S.sel.mov=null;if(Array.isArray(S.sel.movs))S.sel.movs=S.sel.movs.filter(x=>x!==id);S.sel.docs=[];await putMovs(m._ym,o=>{o.movs=o.movs.filter(y=>y.id!==id)})}
 };
 

@@ -17,9 +17,19 @@ function reglaBancoDe(desc){const r=((emp()||{}).reglasBanco)||{};const d=bancoN
 async function guardarReglaBanco(texto,cuenta){const r={...(((emp()||{}).reglasBanco)||{})};const k=bancoNorm(texto);if(!k)return null;
  if(cuenta){if(!cm()[cuenta])return null;r[k]=cuenta}else delete r[k];await saveEmp({reglasBanco:r});return k}
 /* Crea el asiento de un movimiento del banco contra la cuenta indicada y lo concilia. */
-async function asientoDeMov(m,contra){const v=Math.abs(+m.monto||0);
- const L=+m.monto>0?[{cuenta:m.cuenta,debe:v,haber:0},{cuenta:contra,debe:0,haber:v}]:[{cuenta:contra,debe:v,haber:0},{cuenta:m.cuenta,debe:0,haber:v}];
- const a={id:uid(),numero:nextNum(m.fecha.slice(0,4)),fecha:m.fecha,tipo:+m.monto>0?'Ingreso':'Egreso',glosa:m.desc||'Movimiento bancario',lineas:L,origen:{kind:'banco',movId:m.id}};
+async function asientoDeMov(m,contra,docs){const v=Math.abs(+m.monto||0);const k=claves();const esCli=contra===k.clientes,esProv=contra===k.proveedores;
+ let L,glosa=m.desc||'Movimiento bancario';
+ if(docs&&docs.length&&(esCli||esProv)){
+  // Pago/cobro aplicado a uno o varios documentos: se marcan RUT y folio en cada línea del auxiliar
+  // para que cuentas corrientes rebaje el pendiente de cada factura.
+  const ingreso=+m.monto>0;let rest=v;const otras=[];
+  for(const d of docs){const p=Math.min(rest,Math.round(+d.pend||0));if(p<=0)continue;rest-=p;
+   otras.push(ingreso?{cuenta:contra,debe:0,haber:p,rut:rutClean(d.rut),ref:String(d.folio)}:{cuenta:contra,debe:p,haber:0,rut:rutClean(d.rut),ref:String(d.folio)})}
+  if(rest>0)otras.push(ingreso?{cuenta:contra,debe:0,haber:rest}:{cuenta:contra,debe:rest,haber:0});
+  L=ingreso?[{cuenta:m.cuenta,debe:v,haber:0},...otras]:[{cuenta:m.cuenta,debe:0,haber:v},...otras];
+  glosa=((ingreso?'Cobro ':'Pago ')+docs.map(d=>`${CORTO[d.tipo]||d.tipo} N°${d.folio}`).join(', ')+' '+(docs[0].razon||'')).trim().slice(0,200);
+ }else L=+m.monto>0?[{cuenta:m.cuenta,debe:v,haber:0},{cuenta:contra,debe:0,haber:v}]:[{cuenta:contra,debe:v,haber:0},{cuenta:m.cuenta,debe:0,haber:v}];
+ const a={id:uid(),numero:nextNum(m.fecha.slice(0,4)),fecha:m.fecha,tipo:+m.monto>0?'Ingreso':'Egreso',glosa,lineas:L,origen:{kind:'banco',movId:m.id}};
  const idx=L.findIndex(l=>l.cuenta===m.cuenta);await guardarAsiento(a,null);
  await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=a.id+':'+idx});
  return a}
