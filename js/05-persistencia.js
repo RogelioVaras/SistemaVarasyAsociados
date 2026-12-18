@@ -38,7 +38,7 @@ let unsubs=[];
 const KINDS=['diario','rcv','banco','renta','remu','audit'];
 /* Colecciones que se cargan igual pero no bloquean las pantallas mientras llegan. */
 const EXTRA=['semanal','rcvsii','recurrentes'];
-function subEmpresa(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];KINDS.concat(EXTRA).forEach(k=>S[k]={});inval();S.ed=null;S.sel={mov:null,lin:null};S.ccRut=null;S.f={};aplicarRol(S.empId);
+function subEmpresa(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];KINDS.concat(EXTRA).forEach(k=>S[k]={});inval();S.ed=null;S.sel={mov:null,movs:[],lin:null};S.ccRut=null;S.f={};aplicarRol(S.empId);
  if(!S.empId){render();return}
  if(!S.db){KINDS.concat(EXTRA).forEach(k=>{S[k]=S.local?Object.fromEntries(lsDocs(`empresas/${S.empId}/${k}/`)):{};S.loaded[k]=true});inval();render();return}
  KINDS.forEach(k=>S.loaded[k]=false);const id=S.empId;
