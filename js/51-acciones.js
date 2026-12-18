@@ -238,7 +238,8 @@ const A={
  'hon-cancel':()=>{S.f.hon=null},
  'hon-save':async()=>{const f=S.f.hon;const bruto=Math.round(pn(f.bruto));if(!f.fecha||!String(f.numero).trim()){toast('Faltan la fecha o el número de boleta.','err');return}if(!rutOk(f.rut)){toast('El RUT del emisor no es válido.','err');return}if(bruto<=0){toast('El monto bruto debe ser mayor que cero.','err');return}
   const ret=Math.round(bruto*tasaHon(+f.fecha.slice(0,4))/100);const h={id:f.id||uid(),fecha:f.fecha,numero:String(f.numero).trim(),rut:rutClean(f.rut),nombre:(f.nombre||'').trim(),bruto,ret,retenida:f.retenida!=='0',cuenta:f.cuenta,...(f.asientoId?{asientoId:f.asientoId}:{})};
-  const old=f._oldYm;S.f.hon=null;await guardarHon(h,old);toast('Boleta guardada y centralizada')},
+  const old=f._oldYm;S.f.hon=null;await guardarHon(h,old);const def=claves().honGasto;
+  if(h.rut&&h.cuenta&&h.cuenta!==def&&reglaDe('honorarios',h.rut)!==h.cuenta){await guardarRegla('honorarios',h.rut,h.cuenta);toast(`Boleta guardada. Las próximas boletas de ${h.nombre||rutFmt(h.rut)} irán a ${ctaTxt(h.cuenta)}.`)}else toast('Boleta guardada y centralizada')},
  'af-new':()=>{const [d,h]=rango();const f=hoy();const c=plan().find(x=>x.grupo==='ANC'&&!/depreci/i.test(x.nombre));S.f.af={id:null,nombre:'',cuenta:c?c.codigo:'',fecha:enRango(f,[d,h])?f:d,valor:'',vida:'',residual:'1',trib:'normal',baja:''}},
  'af-desde':t=>{const d=docsDe('compras').find(x=>x.id===t.dataset.id);if(!d)return;S.f.af={id:null,nombre:`${d.razon||'Bien'} · ${CORTO[d.tipo]||d.tipo} ${d.folio}`,cuenta:d.cuenta,fecha:d.fecha,valor:String((+d.neto||0)+(+d.exento||0)),vida:'',residual:'1',trib:(emp().regimen||'').startsWith('14 D')?'instantanea':'normal',baja:'',docId:d.id};window.scrollTo(0,0)},
  'af-edit':t=>{const b=bienes().find(x=>x.id===t.dataset.id);if(!b)return;S.f.af={...clone(b),valor:String(b.valor),vida:String(b.vida),residual:String(b.residual??1)};window.scrollTo(0,0)},
@@ -389,7 +390,7 @@ const A={
   const b=honorariosSiiCruce(ym).find(x=>honCruceKey({folio:x.folio,rut:x.rut})===key);
   if(!b){toast('No encontré esa boleta en los datos del SII.','err');return}
   const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
-  S.f.hon={id:null,fecha:s(b.fecha),numero:s(b.folio),rut:rutFmt(b.rut||''),nombre:s(b.nombre),bruto:s(b.bruto),retenida:'1',cuenta:claves().honGasto};
+  S.f.hon={id:null,fecha:s(b.fecha),numero:s(b.folio),rut:rutFmt(b.rut||''),nombre:s(b.nombre),bruto:s(b.bruto),retenida:'1',cuenta:reglaDe('honorarios',b.rut)||claves().honGasto};
   S.showImp.honSii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);
   toast('Boleta del SII cargada en el formulario: revisa la cuenta y presiona Guardar boleta.')},
  /* PDF de los documentos del SII listados en los paneles (abre el archivo en otra pestaña). */
@@ -442,14 +443,27 @@ const A={
  'conc-auto':async()=>{const cta=bancoCta();const ym=ymSel();const [,h]=rango();const all=movsTodos().filter(m=>m.cuenta===cta);const used=new Set(all.filter(m=>m.match).map(m=>m.match));
   const lin=lineasBanco(cta,h).filter(l=>!used.has(l.k));const pend=all.filter(m=>m._ym===ym&&!m.match);const res={};const dd=(a,b)=>Math.abs((new Date(a)-new Date(b))/864e5);
   for(const m of pend){let best=null;for(const l of lin){if(used.has(l.k)||Math.round(l.monto)!==Math.round(m.monto))continue;const d=dd(l.fecha,m.fecha);if(d<=5&&(!best||d<best.d))best={l,d}}if(best){used.add(best.l.k);res[m.id]=best.l.k}}
-  const n=Object.keys(res).length;if(!n){toast('No encontré coincidencias de monto y fecha.');return}await putMovs(ym,o=>o.movs.forEach(x=>{if(res[x.id])x.match=res[x.id]}));toast(`${n} partidas conciliadas`)},
+  const n=Object.keys(res).length;if(n)await putMovs(ym,o=>o.movs.forEach(x=>{if(res[x.id])x.match=res[x.id]}));
+  let k=0;for(const m of pend){if(res[m.id])continue;const rg=reglaBancoDe(m.desc);if(!rg)continue;await asientoDeMov(m,rg.cuenta);k++}
+  if(!n&&!k){toast('No encontré coincidencias de monto y fecha ni reglas que aplicar.');return}
+  const t=[];if(n)t.push(`${n} partida(s) conciliada(s) por monto y fecha`);if(k)t.push(`${k} contabilizada(s) y conciliada(s) por regla`);toast(t.join(' · '))},
+ 'banco-regla-add':async()=>{const f=S.f.bregla||{};if(!bancoNorm(f.texto)){toast('Escribe una palabra clave de la descripción del banco.','err');return}if(!f.cuenta||!cm()[f.cuenta]){toast('Elige una cuenta.','err');return}const k=await guardarReglaBanco(f.texto,f.cuenta);S.f.bregla={texto:'',cuenta:f.cuenta};toast(`Regla guardada: los movimientos que digan “${k}” irán a ${ctaTxt(f.cuenta)}`)},
+ 'banco-regla-del':async t=>{await guardarReglaBanco(decodeURIComponent(t.dataset.id),null);toast('Regla quitada')},
  'desconc':async t=>{const m=movsTodos().find(x=>x.id===t.dataset.id);if(!m)return;await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=null})},
- 'mov-cont':async()=>{const m=movsTodos().find(x=>x.id===S.sel.mov);if(!m)return;const contra=(S.f.cont||{}).cuenta||plan().find(c=>c.codigo!==m.cuenta).codigo;const v=Math.abs(m.monto);
-  const L=m.monto>0?[{cuenta:m.cuenta,debe:v,haber:0},{cuenta:contra,debe:0,haber:v}]:[{cuenta:contra,debe:v,haber:0},{cuenta:m.cuenta,debe:0,haber:v}];
-  const a={id:uid(),numero:nextNum(m.fecha.slice(0,4)),fecha:m.fecha,tipo:m.monto>0?'Ingreso':'Egreso',glosa:m.desc||'Movimiento bancario',lineas:L,origen:{kind:'banco',movId:m.id}};
-  const idx=L.findIndex(l=>l.cuenta===m.cuenta);S.sel={mov:null,lin:null};await guardarAsiento(a,null);await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=a.id+':'+idx});toast(`Asiento N°${a.numero} creado y conciliado`)},
+ 'mov-cont':async()=>{const m=movsTodos().find(x=>x.id===S.sel.mov);if(!m)return;const contra=(S.f.cont||{}).cuenta||plan().find(c=>c.codigo!==m.cuenta).codigo;S.sel={mov:null,lin:null};const a=await asientoDeMov(m,contra);
+  const partes=bancoNorm(m.desc).split(' ').filter(Boolean);let aviso='';
+  if(partes.length>=2){const clave=await guardarReglaBanco(m.desc,contra);if(clave)aviso=`. Regla guardada: los movimientos que digan “${clave}” irán a ${ctaTxt(contra)}`}
+  toast(`Asiento N°${a.numero} creado y conciliado`+aviso)},
  'emp-backup':t=>respaldo(t.dataset.id),
  'cartera-reload':()=>{S.cartera=null},
+ 'rcfg-save':async()=>{if(S.ro){toast('Tu rol es Lector: no puedes cambiar el resumen.','err');return}
+  const f=S.f.rcfg||{};const email=String(f.email!==undefined?f.email:((S.resumenCfg||{}).email||'')).trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){toast('Escribe un correo válido.','err');return}
+  const cfg={...(S.resumenCfg||{}),activo:true,email};await put('config/resumen-cartera',cfg);S.resumenCfg=cfg;S.f.rcfg=null;toast('Resumen diario activado: se enviará a '+email)},
+ 'rcfg-test':async()=>{if(!correoListo()){toast('Inicia sesión en la nube para enviar la prueba.','err');return}
+  let r=null,err=null;try{const res=await SB.client.functions.invoke('resumen-cartera',{body:{accion:'probar'}});r=res.data;err=res.error}catch(e){err=e}
+  if(err){let m=err&&err.message?err.message:'No se pudo contactar el servicio.';try{const j=await err.context.json();if(j&&j.mensaje)m=j.mensaje}catch(e2){}toast('No se pudo enviar la prueba: '+m,'err');return}
+  if(r&&r.ok)toast(`Prueba enviada a ${r.para} · ${r.empresas} empresa(s), ${r.conAlertas} con alertas`);else toast((r&&r.mensaje)||'No se pudo enviar la prueba.','err')},
  'cc-rut':t=>{S.ccRut=S.ccRut===t.dataset.id?null:t.dataset.id;S.f.pago=null},
  'cc-cerrar':()=>{S.ccRut=null;S.f.pago=null},
  'pago-abrir':t=>{const g=ctacte(S.ccCta,rango()[1]).find(x=>x.rut===S.ccRut);const c=g&&g.pend.find(x=>x.k===t.dataset.id);if(!c)return;const [d,h]=rango();const f=hoy();
@@ -507,6 +521,7 @@ const CONFIRM={
  delTrab:async id=>{await guardarTrab(clone(trabajadores()).filter(t=>t.id!==id));toast('Ficha eliminada; sus liquidaciones anteriores se mantienen')},
  delLiq:async tid=>{const ym=ymSel();chkBloq(ym);const doc=clone(S.remu[ym]||{});const ol=(doc.liqs||[]).find(l=>l.tid===tid);if(ol)await audit('eliminar','Liquidación',`${ol.nombre} · ${perTxt()}`,`líquido ${fmt(ol.c.liq)}`,null);doc.liqs=(doc.liqs||[]).filter(l=>l.tid!==tid);await putE(`remu/${ym}`,doc)},
  delRegla:async x=>{const [k,rut]=x.split(':');await guardarRegla(k,rut,null);toast('Regla quitada')},
+ rcfgQuitar:async()=>{const cfg={...(S.resumenCfg||{}),activo:false};await put('config/resumen-cartera',cfg);S.resumenCfg=cfg;toast('Resumen diario desactivado')},
  delMiembro:async uid=>{await quitarMiembro(S.empId,uid)},
  invDel:async email=>{await cancelarInvitacion(S.empId,email)},
  semDel:async fecha=>{await del(ep('semanal/'+fecha));toast('Corte eliminado')},
