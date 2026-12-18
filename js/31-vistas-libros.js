@@ -73,6 +73,33 @@ function vMayor(){const e=emp();if(!e)return head('Libro mayor','')+noEmp();if(!
  return head('Libro mayor',`${esc(per)} · saldo positivo = deudor, entre paréntesis = acreedor`,csvBtn('mayor'))+
  `<div class="sheet"><div class="sheet-h">${sel}<span class="pill">${GRUPOS[(cm()[cta]||{}).grupo]||''}</span></div>${mayorTabla(cta,todosAnios)}</div>`}
 
+
+/* ---- Buzón de facturas de compra recibidas por correo ---- */
+function parseBuzonFactura(txt){const t=String(txt||'').replace(/\s+/g,' ').trim();const num=v=>Math.round(+String(v||'').replace(/[^\d-]/g,''))||0;
+ const r={
+  tipo:/nota de cr[eé]dito/i.test(t)?61:/nota de d[eé]bito/i.test(t)?56:/factura de compra/i.test(t)?46:/factura[^.]{0,20}exenta/i.test(t)?34:/boleta[^.]{0,20}exenta/i.test(t)?41:/boleta/i.test(t)?39:33,
+  folio:'',fecha:hoy(),rut:'',exento:0,neto:0,iva:0,total:0};
+ let m=/(?:FOLIO|N\s*[°º]\.?|NRO\.?)\s*(?:N\s*[°º]\.?)?\s*[:#]?\s*(\d{1,8})/i.exec(t);if(m)r.folio=m[1];
+ m=/R\.?\s?U\.?\s?T\.?\s*[:.]?\s*(\d{1,2}\.?\d{3}\.?\d{3}\s*-\s*[\dkK])/i.exec(t);
+ if(!m){const all=t.match(/\d{1,2}\.?\d{3}\.?\d{3}\s*-\s*[\dkK]/g)||[];for(const x of all){if(rutOk(x)){r.rut=rutClean(x);break}}}else r.rut=rutClean(m[1]);
+ if(r.rut&&!rutOk(r.rut))r.rut='';
+ m=/FECHA[^\d]{0,20}(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/i.exec(t);if(!m)m=/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/.exec(t);
+ if(m){const y=m[3].length===2?'20'+m[3]:m[3];r.fecha=`${y}-${pad(m[2])}-${pad(m[1])}`}
+ m=/EXENTO[^\d]{0,15}\$?\s*([\d.]+)/i.exec(t);if(m)r.exento=num(m[1]);
+ m=/MONTO\s*NETO[^\d]{0,15}\$?\s*([\d.]+)/i.exec(t)||/\bNETO\b[^\d]{0,15}\$?\s*([\d.]+)/i.exec(t);if(m)r.neto=num(m[1]);
+ m=/\bIVA\b(?:\s*\(?\s*19\s*%\)?)?[^\d]{0,15}\$?\s*([\d.]+)/i.exec(t);if(m)r.iva=num(m[1]);
+ const tots=[...t.matchAll(/(?:MONTO\s*)?TOTAL[^\d]{0,18}\$?\s*([\d.]+)/gi)].map(x=>num(x[1])).filter(v=>v>0);if(tots.length)r.total=tots[tots.length-1];
+ if(r.total&&!r.neto&&!r.iva){if(r.exento===r.total)r.neto=0;else{r.neto=Math.round(r.total/1.19);r.iva=r.total-r.neto}}
+ if(r.neto&&!r.iva&&![34,41].includes(r.tipo))r.iva=Math.round(r.neto*0.19);
+ if(!r.total)r.total=r.neto+r.iva+r.exento;
+ return r}
+function vBuzon(){const e=emp();const list=(S.buzon||[]).slice().sort((a,b)=>String(b.creado||'').localeCompare(String(a.creado||'')));
+ return head('Buzón de facturas','Facturas en PDF recibidas en Notificaciones@vyasociados.cl · '+list.length+' pendiente(s) · la app extrae RUT, folio, fecha y montos al cargarlas',
+   canDl()?'':'')+
+ (list.length?`<div class="sheet"><div class="scroll"><table><thead><tr><th>Recibido</th><th>Remitente</th><th>Asunto</th><th>Archivo</th><th></th></tr></thead><tbody>
+ ${list.map(x=>`<tr><td class="c">${esc(String(x.creado||'').slice(0,10))}</td><td>${esc(x.de||'')}</td><td>${esc(x.asunto||'')}</td><td>${esc(x.nombre||'')}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm pri" data-act="buzon-cargar" data-id="${esc(x.id||'')}">Leer y cargar</button><button class="btn sm ghost" data-act="buzon-borrar" data-id="${esc(x.id||'')}">Descartar</button></div></td></tr>`).join('')}
+ </tbody></table></div></div>`:`<div class="sheet"><div class="empty"><h3>Sin facturas pendientes</h3><p>Reenvía las facturas de compra en PDF a Notificaciones@vyasociados.cl. Cada 5 minutos se recogen y aparecen aquí listas para cargarlas al formulario de compra con los datos ya leídos.</p></div></div>`)+
+ `<p class="muted" style="font-size:12.5px;padding:0 4px">Al presionar “Leer y cargar” se abre Registrar factura de compra con el formulario lleno: revisa siempre los datos antes de guardar. La factura queda fuera del buzón al cargarla.</p>`}
 function docFormBlank(kind){const [d,h]=rango();const f=hoy();return{id:null,tipo:'33',folio:'',fecha:enRango(f,[d,h])?f:d,rut:'',razon:'',exento:'',neto:'',iva:'',ivaNoRec:'',total:'',cuenta:kind==='compras'?claves().compras:claves().ventas}}
 /* Registro en lote desde los listados del SII: casillas por fila, cuenta común y botón. */
 function siiLoteCtaOpciones(tipo,sel){

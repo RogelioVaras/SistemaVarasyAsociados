@@ -3,7 +3,7 @@
 const now=new Date();
 const S={emps:[],empId:lsGet('pd.emp'),diario:{},rcv:{},banco:{},renta:{},loaded:{emps:false,diario:false,rcv:false,banco:false,renta:false},cartera:null,q:'',ccCta:null,ccRut:null,user:null,uid:null,owner:true,ro:false,names:{},ind:{utm:{}},
  view:'resumen',anio:+(lsGet('pd.anio')||now.getFullYear()),mes:+(lsGet('pd.mes')??(now.getMonth()+1)),
- f:{},ed:null,confirm:null,mayorCta:null,mayorTodosAnios:false,resumenCfg:null,bancoCta:null,sel:{mov:null,lin:null},imp:{},showImp:{},mode:'cargando',db:null,dl:null,busy:false};
+ f:{},ed:null,confirm:null,mayorCta:null,mayorTodosAnios:false,resumenCfg:null,buzon:[],bancoCta:null,sel:{mov:null,lin:null},imp:{},showImp:{},mode:'cargando',db:null,dl:null,busy:false};
 if(isNaN(S.mes))S.mes=now.getMonth()+1;
 let AS=null,CM=null;
 const inval=()=>{AS=null;CM=null};

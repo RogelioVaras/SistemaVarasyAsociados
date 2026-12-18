@@ -1,3 +1,5 @@
+
+async function invocarBuzon(body){if(!correoListo())return{ok:false,mensaje:'Inicia sesión en la nube.'};try{const res=await SB.client.functions.invoke('buzon-facturas',{body});if(res.error){let m=res.error.message||'No se pudo contactar el buzón.';try{const j=await res.error.context.json();if(j&&j.mensaje)m=j.mensaje}catch(e){}return{ok:false,mensaje:m}}return res.data||{ok:false,mensaje:'Sin respuesta del buzón.'}}catch(e){return{ok:false,mensaje:'No se pudo contactar el buzón.'}}}
 /* Partida Doble · Acciones de los botones (A) y confirmaciones de eliminación (CONFIRM). */
 /* ============ Acciones ============ */
 /* El formulario del comprobante a partir de un asiento ya guardado (para corregir o imprimir). */
@@ -469,6 +471,22 @@ const A={
   const partes=bancoNorm(m.desc).split(' ').filter(Boolean);let aviso='';
   if(partes.length>=2){const clave=await guardarReglaBanco(m.desc,contra);if(clave)aviso=`. Regla guardada: los movimientos que digan “${clave}” irán a ${ctaTxt(contra)}`}
   toast(`Asiento N°${a.numero} creado y conciliado`+aviso)},
+ 'buzon-borrar':async t=>{const id=t.dataset.id;if(!correoListo()){toast('Inicia sesión en la nube para usar el buzón.','err');return}
+  const r=await invocarBuzon({accion:'borrar',id});if(!r.ok){toast(r.mensaje||'No se pudo descartar.','err');return}
+  S.buzon=(S.buzon||[]).filter(x=>x.id!==id);toast('Factura descartada')},
+ 'buzon-cargar':async t=>{const id=t.dataset.id;const it=(S.buzon||[]).find(x=>x.id===id);if(!it){toast('La factura ya no está en el buzón.','err');return}
+  let datos=null,txt='';
+  try{const bin=atob(String(it.pdfBase64||''));const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+   if(typeof carPdfLib!=='function')throw new Error('El lector de PDF no está disponible.');
+   const lib=await carPdfLib();const pdf=await lib.getDocument({data:u8}).promise;let s='';
+   for(let p=1;p<=Math.min(pdf.numPages,4);p++){const page=await pdf.getPage(p);const tc=await page.getTextContent();s+=tc.items.map(x=>x.str||'').join(' ')+'\n'}
+   txt=s;datos=parseBuzonFactura(s);
+  }catch(err){toast('No se pudo leer el PDF; se abrirá el formulario vacío para que lo completes.','err')}
+  const d=datos||{tipo:33,folio:'',fecha:hoy(),rut:'',exento:0,neto:0,iva:0,total:0};
+  S.f.compras={id:null,tipo:String(d.tipo),folio:d.folio?String(d.folio):'',fecha:d.fecha,rut:rutFmt(d.rut||''),razon:String(it.nombre||'').replace(/\.pdf$/i,''),exento:d.exento?String(d.exento):'',neto:d.neto?String(d.neto):'',iva:d.iva?String(d.iva):'',ivaNoRec:'',ivaUC:'',total:d.total?String(d.total):'',cuenta:reglaDe('compras',d.rut)||claves().compras};
+  if(correoListo()){try{await invocarBuzon({accion:'borrar',id})}catch(e){}}
+  S.buzon=(S.buzon||[]).filter(x=>x.id!==id);
+  irA('reg-compra');toast(d.rut||d.total?'Factura leída: revisa los datos y guarda el documento.':'No reconocí todos los datos del PDF: completa los campos antes de guardar.')},
  'emp-backup':t=>respaldo(t.dataset.id),
  'cartera-reload':()=>{S.cartera=null},
  'rcfg-save':async()=>{if(S.ro){toast('Tu rol es Lector: no puedes cambiar el resumen.','err');return}
