@@ -1,6 +1,7 @@
 /* Partida Doble · Vista: conciliación bancaria. */
 function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+noEmp();if(!ready())return loading();if(!S.mes)return head('Conciliación bancaria','')+needMes();
  const cta=bancoCta();if(!cta)return head('Conciliación bancaria','')+`<div class="note warn">No hay cuentas marcadas como bancarias. Márcalas en <a href="#plan">Plan de cuentas</a>.</div>`;
+ if(S.f.cartola&&S.f.cartola.ok)cartolaMarcarDuplicados(S.f.cartola,movsTodos().filter(m=>m.cuenta===cta));
  const ym=ymSel();const [d,h]=rango();const all=movsTodos().filter(m=>m.cuenta===cta);const matched=new Set(all.filter(m=>m.match).map(m=>m.match));
  const movsMes=all.filter(m=>m._ym===ym).sort((a,b)=>a.fecha<b.fecha?-1:1);const lin=lineasBanco(cta,h);const linMap=Object.fromEntries(lin.map(l=>[l.k,l]));
  const pendLib=lin.filter(l=>!matched.has(l.k));const pendBan=all.filter(m=>!m.match&&m.fecha<=h).sort((a,b)=>a.fecha<b.fecha?-1:1);const conc=movsMes.filter(m=>m.match);
@@ -18,8 +19,8 @@ function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+n
   <div class="form"><label>Saldo final según cartola<input id="bco-saldo" class="num" data-save="saldoBanco" value="${esc(((S.banco[ym]||{}).saldos||{})[cta]??'')}" inputmode="numeric"></label>
   <label>Fecha<input type="date" id="mov-fecha" data-f="mov.fecha" value="${esc(fm.fecha)}"></label><label class="wide">Descripción<input id="mov-desc" data-f="mov.desc" value="${esc(fm.desc)}"></label>
   <label>Monto (±)<input id="mov-monto" class="num" data-f="mov.monto" value="${esc(fm.monto)}" inputmode="numeric" placeholder="-25.000"></label></div>
-  <div class="row" style="margin-top:10px"><button class="btn" data-act="mov-add">Agregar movimiento</button><button class="btn" data-act="imp-toggle" data-k="cartola">${S.showImp.cartola?'Cerrar importación':'Importar cartola CSV'}</button></div>
-  ${S.showImp.cartola?`<div style="margin-top:12px"><div class="row" style="margin-bottom:8px"><input type="file" accept=".csv,.txt" id="imp-file-cartola" data-file="cartola"><span class="muted">Columnas: Fecha; Descripción; Cargo; Abono (o una sola columna Monto)</span></div><textarea id="imp-txt-cartola" data-imp="cartola" placeholder="Fecha;Descripción;Cargo;Abono&#10;02/10/2026;Transferencia cliente;;350.000">${esc(S.imp.cartola||'')}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" data-act="cart-imp">Importar movimientos</button></div></div>`:''}
+  <div class="row" style="margin-top:10px"><button class="btn" data-act="mov-add">Agregar movimiento</button><button class="btn ${S.showImp.cartola?'pri':''}" data-act="imp-toggle" data-k="cartola">${S.showImp.cartola?'Cerrar importación':'Importar cartola'}</button></div>
+  ${S.showImp.cartola?vCartolaPanel():''}
  </div></div>
  <div class="sheet"><div class="sheet-h"><h2>Partidas por conciliar</h2><div class="row"><button class="btn" data-act="conc-auto">Conciliar automáticamente</button><button class="btn pri" data-act="conc" ${mSel&&lSel?'':'disabled'}>Conciliar selección</button></div></div>
  <div class="sheet-b"><p class="muted" style="margin:0 0 10px;font-size:12.5px">Toca un movimiento del banco y uno del libro con el mismo monto para conciliarlos. La conciliación automática une montos iguales con hasta 5 días de diferencia.${mSel&&lSel&&Math.round(mSel.monto)!==Math.round(lSel.monto)?' <span class="pill warn">Los montos seleccionados no coinciden</span>':''}</p>
@@ -37,3 +38,31 @@ function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+n
  <div class="sheet"><div class="sheet-h"><h2>Conciliados en el mes</h2><span class="sub">${conc.length}</span></div><div class="scroll"><table><thead><tr><th>Fecha</th><th>Banco</th><th>Asiento</th><th class="n">Monto</th><th></th></tr></thead><tbody>
  ${conc.map(m=>{const l=linMap[m.match];return `<tr><td class="c">${fd(m.fecha)}</td><td>${esc(m.desc)}</td><td>${l?`N°${l.numero} ${esc(l.glosa)}`:'<span class="pill warn">Asiento eliminado</span>'}</td><td class="n">${fmt(m.monto)}</td><td><button class="btn sm" data-act="desconc" data-id="${m.id}">Deshacer</button></td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Aún no hay partidas conciliadas.</td></tr>'}
  </tbody></table></div></div></div>`}
+
+/* Panel de importación de cartolas (Excel .xlsx, CSV/TXT y PDF) con vista previa y casillas. */
+function vCartolaPanel(){const cr=S.f.cartola;
+ const cabecera=`<div style="margin-top:12px">
+  <div class="row" style="margin-bottom:6px;flex-wrap:wrap;gap:8px"><input type="file" accept=".xlsx,.xls,.csv,.txt,.pdf" id="imp-file-cartola"><span class="muted">Excel .xlsx, CSV/TXT o PDF</span></div>
+  <p class="muted" style="margin:0 0 6px;font-size:12.5px">El archivo se lee en tu navegador, sin subirlo a internet. Se reconocen cartolas en Excel (Cartola de cuenta corriente y Cartola histórica) y en CSV con columnas Fecha, Descripción y Cargo/Abono o Monto. Si el PDF viene como imagen o con contraseña, la app lo avisa.</p>
+  <textarea id="imp-txt-cartola" data-imp="cartola" placeholder="También puedes pegar aquí una cartola en CSV:&#10;Fecha;Descripción;Cargo;Abono&#10;02/10/2026;Transferencia cliente;;350.000">${esc(S.imp.cartola||'')}</textarea>
+  <div class="row" style="margin-top:8px"><button class="btn" data-act="cartola-texto">Analizar texto pegado</button></div></div>`;
+ if(!cr)return cabecera;
+ if(!cr.ok)return cabecera+`<div class="note warn" style="margin-top:10px">${esc(cr.error||'No se pudo leer la cartola.')}</div>`;
+ const movs=cr.movs||[];const nuevos=movs.filter(m=>!m.dup).length;const dups=movs.length-nuevos;
+ const cargos=sum(movs.filter(m=>!m.dup&&m.monto<0),m=>-m.monto),abonos=sum(movs.filter(m=>!m.dup&&m.monto>0),m=>m.monto);
+ return cabecera+
+ `<div class="sheet" style="margin-top:12px"><div class="sheet-h"><h2>Cartola leída: revisa antes de importar</h2><span class="sub">${esc(cr.formato||'')}${cr.archivo?' · '+esc(cr.archivo):''}</span></div><div class="sheet-b">
+  <div class="kpis" style="margin:0 0 10px">
+   <div class="kpi"><span>Cuenta / empresa</span><b>${esc(cr.cuenta||'—')}</b><small>${esc(cr.empresa||'')}</small></div>
+   <div class="kpi"><span>Período</span><b>${cr.periodo?`${fd(cr.periodo.desde)} al ${fd(cr.periodo.hasta)}`:'—'}</b><small>${movs.length} movimiento(s) en la cartola</small></div>
+   <div class="kpi"><span>Saldo inicial</span><b>${cr.saldoInicial!=null?fmt(cr.saldoInicial):'—'}</b><small>según cartola</small></div>
+   <div class="kpi"><span>Saldo final</span><b>${cr.saldoFinal!=null?fmt(cr.saldoFinal):'—'}</b><small>se guarda al importar</small></div>
+  </div>
+  ${(cr.avisos||[]).map(a=>`<div class="note warn" style="margin:0 0 8px">${esc(a)}</div>`).join('')}
+  <p class="muted" style="margin:0 0 8px;font-size:12.5px">${nuevos} por importar (cargos ${fmt(cargos)} · abonos ${fmt(abonos)})${dups?` · ${dups} ya estaban cargados en esta cuenta y no se importan`:''}. Destilda lo que no quieras cargar.</p>
+  <div class="scroll"><table><thead><tr><th><input type="checkbox" data-cartola-chk-all="1" title="Seleccionar todos los nuevos"${nuevos?' checked':''}></th><th>Fecha</th><th>Documento</th><th>Descripción</th><th class="n">Cargo</th><th class="n">Abono</th><th class="n">Saldo</th><th></th></tr></thead><tbody>
+  ${movs.map((m,i)=>`<tr><td>${m.dup?'':`<input type="checkbox" data-cartola-chk="1" value="${i}" checked>`}</td><td class="c">${fd(m.fecha)}</td><td class="c">${esc(m.doc||'')}</td><td>${esc(m.desc)}</td><td class="n">${m.monto<0?fmt(-m.monto):''}</td><td class="n">${m.monto>0?fmt(m.monto):''}</td><td class="n">${m.saldo!=null?fmt(m.saldo):''}</td><td>${m.dup?'<span class="pill">Ya cargado</span>':''}</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" data-act="cartola-importar"${S.ro||!nuevos?' disabled':''}>Importar seleccionados</button><button class="btn ghost" data-act="cartola-cancelar">Cancelar</button><span class="muted" id="cartola-n-sel">${nuevos} seleccionado${nuevos===1?'':'s'}</span></div>
+ </div></div>`;
+}

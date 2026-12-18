@@ -43,6 +43,27 @@ async function siiLoteEjecutar(tipo){
  let r;try{r=await siiRegistrarLoteDatos(tipo,ym,keys,cuenta)}catch(err){return}
  toast(siiLoteAviso(tipo,r),r.guardados?'':'err');
 }
+/* Importación de cartolas: lee el archivo elegido y guarda los movimientos tildados. */
+async function cartolaLeerArchivo(file){
+ S.f.cartola=null;S.busy=true;render();
+ try{const u8=new Uint8Array(await file.arrayBuffer());S.f.cartola=await cartolaDesdeU8(file.name,u8)}
+ catch(e){S.f.cartola={ok:false,error:(e&&e.message)||'No se pudo leer el archivo.'}}
+ finally{S.busy=false;render()}
+}
+async function cartolaGuardarMovs(r,idxs,cta){
+ const porMes={};
+ for(const i of idxs){const m=r.movs[i];if(!m||m.dup)continue;const ym=m.fecha.slice(0,7);(porMes[ym]||(porMes[ym]=[])).push(m)}
+ let n=0;
+ for(const [ym,list] of Object.entries(porMes))await putMovs(ym,o=>{
+  for(const m of list){o.movs.push({id:uid(),fecha:m.fecha,desc:String(m.desc||'Movimiento').slice(0,300),monto:Math.round(m.monto),cuenta:cta,match:null,...(m.doc?{doc:String(m.doc).slice(0,40)}:{}),...(m.saldo!=null?{saldo:Math.round(m.saldo)}:{}),...sello()});n++}
+ });
+ if(r.saldoFinal!=null){
+  const hasta=(r.periodo&&r.periodo.hasta)||(r.movs[idxs[idxs.length-1]]||{}).fecha||'';
+  if(hasta){const ymF=hasta.slice(0,7);await putMovs(ymF,o=>{o.saldos=o.saldos||{};o.saldos[cta]=Math.round(r.saldoFinal)})}
+ }
+ return n;
+}
+function cartolaContarSel(){const n=document.querySelectorAll('input[data-cartola-chk]:checked').length;const el=document.getElementById('cartola-n-sel');if(el)el.textContent=`${n} seleccionado${n===1?'':'s'}`}
 
 const A={
  /* Abre o cierra una sección del menú lateral; al abrir una, se repliegan las demás. */
@@ -392,6 +413,19 @@ const A={
   const p=clone(plan());p.push({codigo:cod,nombre:f.nombre.trim(),grupo:f.grupo||'GAS',banco:!!f.banco});S.f.cta={codigo:'',nombre:'',grupo:f.grupo||'GAS'};await saveEmp({plan:p});toast('Cuenta agregada')},
  'mov-add':async()=>{const f=S.f.mov||{};const ym=ymSel();const fecha=f.fecha||rango()[0];if(!fecha.startsWith(ym)){toast('La fecha debe estar dentro del mes seleccionado.','err');return}const monto=Math.round(pn(f.monto));if(!monto){toast('Ingresa un monto distinto de cero.','err');return}
   const cta=bancoCta();S.f.mov={fecha,desc:'',monto:''};await putMovs(ym,o=>o.movs.push({id:uid(),fecha,desc:(f.desc||'').trim()||'Movimiento',monto,cuenta:cta,match:null,...sello()}))},
+ 'cartola-texto':()=>{const txt=String(S.imp.cartola||'').trim();if(!txt){toast('Pega primero el texto de la cartola.','err');return}
+  const r=carParseTexto(txt,'texto pegado');S.f.cartola=r;if(!r.ok)toast(r.error||'No se pudo leer la cartola.','err')},
+ 'cartola-importar':async()=>{const r=S.f.cartola;if(!r||!r.ok)return;
+  if(S.ro){toast('Tu rol es Lector: no puedes importar movimientos.','err');return}
+  const cta=bancoCta();if(!cta){toast('No hay cuentas marcadas como bancarias.','err');return}
+  const idx=Array.from(document.querySelectorAll('input[data-cartola-chk]:checked')).map(x=>+x.value).filter(i=>r.movs[i]&&!r.movs[i].dup);
+  if(!idx.length){toast('Marca al menos un movimiento para importar.','err');return}
+  S.busy=true;
+  try{const n=await cartolaGuardarMovs(r,idx,cta);S.f.cartola=null;S.imp.cartola='';S.showImp.cartola=false;
+   toast(`${n} movimiento(s) importados${r.saldoFinal!=null?' y saldo final de la cartola guardado':''}`)}
+  catch(e){}
+  finally{S.busy=false}},
+ 'cartola-cancelar':()=>{S.f.cartola=null;S.imp.cartola=''},
  'cart-imp':async()=>{const rows=parseCSV(S.imp.cartola);if(!rows.length){toast('Pega o carga la cartola primero.','err');return}
   let H=rows[0].map(norm);let body=rows.slice(1);let c;
   if(parseFecha(rows[0][0])){body=rows;c={fecha:0,desc:1,monto:2,cargo:-1,abono:-1}}
