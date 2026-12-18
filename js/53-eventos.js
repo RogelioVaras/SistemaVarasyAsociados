@@ -25,6 +25,9 @@ const esFiltroFx=t=>!!(t&&t.dataset&&t.dataset.fx);
 document.addEventListener('focusout',e=>{if(esFiltroFx(e.target))fxPintar(e.target.dataset.fk)},true);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&esFiltroFx(e.target)){e.preventDefault();fxPintar(e.target.dataset.fk)}},true);
 document.addEventListener('change',async e=>{const t=e.target;
+ // Casillas del registro en lote del SII: marcar/desmarcar todas y actualizar el contador.
+ if(t.dataset&&t.dataset.siiChkAll!==undefined){const tipo=t.dataset.siiChkAll;for(const c of document.querySelectorAll(`input[data-sii-chk="${tipo}"]`))c.checked=!!t.checked;siiLoteContar(tipo);return}
+ if(t.dataset&&t.dataset.siiChk!==undefined){siiLoteContar(t.dataset.siiChk);return}
  // Al salir del campo, el RUT queda con puntos y guion.
  if(t.id==='emp-rut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.rut=v;autoRutEmp(t);return}
  if(t.id==='df-rut'){const v=rutFmt(t.value);t.value=v;const k=String(t.dataset.f||'').split('.')[0];if(S.f[k])S.f[k].rut=v;return}

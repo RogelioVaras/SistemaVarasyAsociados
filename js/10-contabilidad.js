@@ -53,6 +53,67 @@ const honCruceKey=h=>`${String(h.numero??h.folio??'').trim().replace(/^0+(?=\d)/
 function honorariosSiiCruce(ym){const c=(S.rcvsii||{})['hon-'+ym]||{};
  const reg=new Set(honDe().map(h=>honCruceKey({numero:h.numero,rut:h.rut})));
  return (Array.isArray(c.boletas)?c.boletas:[]).map(b=>({...b,contabilizada:!b.anulada&&reg.has(honCruceKey({folio:b.folio,rut:b.rut}))}));}
+/* Lote del SII: arma los documentos a registrar desde las llaves tildadas en el listado
+   (compra, venta u honorarios). No guarda nada; devuelve los documentos listos y el
+   recuento de los que se omiten (período cerrado, datos incompletos, ya registrados). */
+function siiLoteDocs(tipo,ym,keys,cuenta){
+ const ks=new Set(keys||[]);const num=v=>{const n=Math.round(pn(v));return isFinite(n)?n:0};
+ const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
+ const cta=cuenta&&cm()[cuenta]?cuenta:'';
+ const r={docs:[],cerrados:0,invalidos:0,yaEstaban:0};
+ if(tipo==='compra'||tipo==='venta'){
+  const kind=tipo==='compra'?'compras':'ventas';const def=kind==='compras'?claves().compras:claves().ventas;
+  const filas=(tipo==='compra'?comprasSiiCruce(ym):ventasSiiCruce(ym)).filter(x=>!x.agregado&&ks.has(docCruceKey(x))&&!x.contabilizada);
+  const exist=new Set(docsDe(kind).map(docCruceKey));
+  for(const d of filas){
+   const tipoDoc=num(d.tipo),folio=s(d.folio).trim(),fecha=s(d.fecha),rut=rutClean(d.rut||''),total=num(d.total);
+   const sinRutOk=kind==='ventas'&&[39,41].includes(tipoDoc);
+   if(!fecha||!folio||!tipoDoc||!(total>0)||(!rut&&!sinRutOk)||(rut&&!rutOk(rut))){r.invalidos++;continue}
+   if(bloq(fecha)){r.cerrados++;continue}
+   const key=`${tipoDoc}|${folio}|${rut}`;if(exist.has(key)){r.yaEstaban++;continue}exist.add(key);
+   const doc={id:uid(),tipo:tipoDoc,folio,fecha,rut,razon:s(d.razon).trim(),exento:num(d.exento),neto:num(d.neto),iva:num(d.iva),total,
+    cuenta:cta||reglaDe(kind,rut)||def};
+   if(kind==='compras'){doc.ivaNoRec=0;if(+d.ivaUC)doc.ivaUC=num(d.ivaUC)}
+   else if([39,41].includes(tipoDoc)&&pn(d.cant))doc.cant=num(d.cant);
+   r.docs.push(doc);
+  }
+ }else{
+  const filas=honorariosSiiCruce(ym).filter(x=>!x.anulada&&!x.contabilizada&&ks.has(honCruceKey({folio:x.folio,rut:x.rut})));
+  const exist=new Set(honDe().map(h=>honCruceKey({numero:h.numero,rut:h.rut})));
+  for(const b of filas){
+   const fecha=s(b.fecha),numero=s(b.folio).trim(),rut=rutClean(b.rut||''),bruto=num(b.bruto);
+   if(!fecha||!numero||!rut||!rutOk(rut)||!(bruto>0)){r.invalidos++;continue}
+   if(bloq(fecha)){r.cerrados++;continue}
+   const key=honCruceKey({folio:numero,rut});if(exist.has(key)){r.yaEstaban++;continue}exist.add(key);
+   r.docs.push({id:uid(),fecha,numero,rut,nombre:s(b.nombre).trim(),bruto,ret:Math.round(bruto*tasaHon(+fecha.slice(0,4))/100),retenida:true,cuenta:cta||claves().honGasto});
+  }
+ }
+ return r;
+}
+/* Registra el lote tildado del SII: guarda cada documento con su asiento (o cada boleta de
+   honorarios) y, si se eligió una cuenta, la deja como regla de los RUT del lote. */
+async function siiRegistrarLoteDatos(tipo,ym,keys,cuenta){
+ const r=siiLoteDocs(tipo,ym,keys,cuenta);let reglas=0;
+ if(r.docs.length){
+  if(tipo==='compra'||tipo==='venta'){
+   const kind=tipo==='compra'?'compras':'ventas';await guardarDocs(kind,r.docs);
+   const def=kind==='compras'?claves().compras:claves().ventas;
+   if(cuenta&&cm()[cuenta]&&cuenta!==def)for(const rut of [...new Set(r.docs.map(d=>d.rut).filter(Boolean))]){
+    if(reglaDe(kind,rut)!==cuenta){await guardarRegla(kind,rut,cuenta);reglas++}
+   }
+  }else for(const h of r.docs)await guardarHon(h,null);
+ }
+ return {...r,guardados:r.docs.length,reglas};
+}
+function siiLoteAviso(tipo,r){
+ const u=tipo==='hon'?'boleta(s) de honorarios':tipo==='compra'?'factura(s) de compra':'documento(s) de venta';
+ const hechos=r.guardados?`${r.guardados} ${u} ${tipo==='venta'?'registrados y centralizados':'registradas y centralizadas'}`:'';
+ const extra=r.reglas?[`se guardó la cuenta para ${r.reglas} RUT(s)`]:[];
+ const om=[];if(r.cerrados)om.push(`${r.cerrados} en período cerrado`);if(r.invalidos)om.push(`${r.invalidos} con datos incompletos`);if(r.yaEstaban)om.push(`${r.yaEstaban} ya registrado(s)`);
+ let msg=[hechos,...extra].filter(Boolean).join(' · ');
+ if(om.length)msg=(msg?msg+' · ':'')+'omitido(s): '+om.join(', ');
+ return msg||'No hay documentos por registrar.';
+}
 async function guardarDocs(kind,list){ // list: docs con _oldYm opcional
  const rcvM={},diaM={};const getR=y=>rcvM[y]||(rcvM[y]=clone(S.rcv[y]||{compras:[],ventas:[]}));const getD=y=>diaM[y]||(diaM[y]=clone(S.diario[y]||{asientos:[]}));
  for(const d of list)chkBloq(d.fecha,d._oldYm);const prevDocs=Object.fromEntries(docsDe(kind).filter(x=>list.some(d=>d.id===x.id)).map(x=>[x.id,clone(x)]));

@@ -31,6 +31,18 @@ function autoRut(input,cfg){const f=S.f[cfg.f];if(!f)return;const msg=document.g
   if(llenar(r))aviso('<span style="color:var(--ok)">RUT válido</span> · datos traídos desde '+r.desde)}).catch(()=>{})}
 const autoRutEmp=input=>autoRut(input,{f:'emp',msg:'emp-rut-msg',map:[['emp-razon','razon'],['emp-giro','giro'],['emp-dir','direccion'],['emp-comuna','comuna']]});
 const autoRutDoc=(kind,input)=>autoRut(input,{f:kind,msg:'df-rut-msg',map:[['df-razon','razon']]});
+/* Registro en lote desde los listados del SII: junta las casillas tildadas y la cuenta elegida. */
+function siiLoteContar(tipo){const n=document.querySelectorAll(`input[data-sii-chk="${tipo}"]:checked`).length;const el=document.getElementById(`sii-lote-n-${tipo}`);if(el)el.textContent=`${n} seleccionada${n===1?'':'s'}`}
+async function siiLoteEjecutar(tipo){
+ const e=emp();if(!e)return;const ym=ymSel();
+ if(!ym){toast('Elige un mes en el selector de arriba.','err');return}
+ if(S.ro){toast('Tu rol es Lector: no puedes registrar documentos.','err');return}
+ const keys=Array.from(document.querySelectorAll(`input[data-sii-chk="${tipo}"]:checked`)).map(x=>x.value);
+ if(!keys.length){toast('Marca al menos un documento de la lista del SII.','err');return}
+ const cs=document.getElementById(`sii-lote-cta-${tipo}`);const cuenta=cs&&cs.value?String(cs.value):'';
+ let r;try{r=await siiRegistrarLoteDatos(tipo,ym,keys,cuenta)}catch(err){return}
+ toast(siiLoteAviso(tipo,r),r.guardados?'':'err');
+}
 
 const A={
  /* Abre o cierra una sección del menú lateral; al abrir una, se repliegan las demás. */
@@ -304,6 +316,9 @@ const A={
   const s=v=>v!==undefined&&v!==null&&v!==''?String(v):'';
   S.f.compras={id:null,tipo:String(d.tipo),folio:s(d.folio),fecha:s(d.fecha),rut:rutFmt(d.rut||''),razon:s(d.razon),exento:s(d.exento),neto:s(d.neto),iva:s(d.iva),ivaNoRec:'',ivaUC:+d.ivaUC?String(d.ivaUC):'',total:s(d.total),cuenta:reglaDe('compras',d.rut)||claves().compras};
   S.showImp.sii=false;render();if(window&&typeof window.scrollTo==='function')window.scrollTo(0,0);toast('Factura del SII cargada en el formulario: revisa la cuenta y presiona Guardar documento.')},
+ 'sii-lote-compra':()=>siiLoteEjecutar('compra'),
+ 'sii-lote-venta':()=>siiLoteEjecutar('venta'),
+ 'sii-lote-hon':()=>siiLoteEjecutar('hon'),
  /* Panel de ventas del SII en Registrar factura de venta y de boletas de honorarios en
     Registrar boleta de honorarios: abrir/cerrar, filtrar, traer el mes y cargar al formulario. */
  'ven-sii-toggle':()=>{S.showImp.venSii=!S.showImp.venSii},
