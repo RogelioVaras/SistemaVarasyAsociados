@@ -19,14 +19,29 @@ function carNum(v){
  n=Math.round(n);
  return neg?-n:n;
 }
+function carMesNum(tok){
+ const s=norm(tok).replace(/\./g,'');
+ if(/^\d{1,2}$/.test(s))return +s;
+ if(s.length<3)return 0;
+ for(const [k,v] of Object.entries(CAR_MESES))if(k.startsWith(s))return v;
+ return 0;
+}
 function carFechaPartes(v){
- const s=carTxt(v);if(!s)return null;let m;
+ let s=carTxt(v).replace(/[|[\]{}]/g,' ').replace(/\s+/g,' ').trim().toLowerCase();if(!s)return null;let m;
  if((m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T].*)?$/)))return{y:+m[1],m:+m[2],d:+m[3]};
  if((m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/)))return{y:+m[3],m:+m[2],d:+m[1]};
  if((m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2})$/)))return{y:+m[3]+(+m[3]<70?2000:1900),m:+m[2],d:+m[1]};
  if((m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})$/)))return{y:null,m:+m[2],d:+m[1]};
+ if((m=s.match(/^(\d{1,2})[\/\-.\s]+([a-z]{3,})[\/\-.\s]+(\d{4})/))&&carMesNum(m[2]))return{y:+m[3],m:carMesNum(m[2]),d:+m[1]};
+ if((m=s.match(/^(\d{1,2})[\/\-.\s]+([a-z]{3,})\b/))&&carMesNum(m[2]))return{y:null,m:carMesNum(m[2]),d:+m[1]};
  if(/^\d{5}$/.test(s)){const n=+s;if(n>20000&&n<60000){const dt=new Date(Date.UTC(1899,11,30)+n*86400000);return{y:dt.getUTCFullYear(),m:dt.getUTCMonth()+1,d:dt.getUTCDate()}}}
  return null;
+}
+function carPrepFechasTxt(txt){
+ let s=norm(txt);
+ s=s.replace(/(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})/g,(m,d,mes,y)=>{const mm=carMesNum(mes);return mm?`${d}/${pad(mm)}/${y}`:m});
+ s=s.replace(/(\d{1,2})[\/\-.](\d{1,2}|[a-z]{3,})[\/\-.](\d{4})/g,(m,d,mes,y)=>{const mm=carMesNum(mes);return mm?`${d}/${pad(mm)}/${y}`:m});
+ return s;
 }
 function carFechaISO(v,per){
  const p=carFechaPartes(v);if(!p||p.m<1||p.m>12||p.d<1||p.d>31)return '';
@@ -42,17 +57,13 @@ function carFechaISO(v,per){
 }
 function carPeriodo(rows){
  const txt=(rows||[]).map(r=>(r||[]).map(carTxt).join(' ')).join(' ');let m;
- if((m=txt.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\s+al\s+(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/i)))
+ const t=carPrepFechasTxt(txt);
+ if((m=t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s+al\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/)))
   return{desde:`${m[3]}-${pad(m[2])}-${pad(m[1])}`,hasta:`${m[6]}-${pad(m[5])}-${pad(m[4])}`};
- const n=norm(txt);
- if((m=n.match(/desde\s+(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})[^]*?hasta\s+(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})/))){
-  const a=CAR_MESES[m[2]],b=CAR_MESES[m[5]];
-  if(a&&b)return{desde:`${m[3]}-${pad(a)}-${pad(m[1])}`,hasta:`${m[6]}-${pad(b)}-${pad(m[4])}`};
- }
- if((m=n.match(/(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})[^]*?(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})/))){
-  const a=CAR_MESES[m[2]],b=CAR_MESES[m[5]];
-  if(a&&b)return{desde:`${m[3]}-${pad(a)}-${pad(m[1])}`,hasta:`${m[6]}-${pad(b)}-${pad(m[4])}`};
- }
+ if((m=t.match(/desde\s+(\d{1,2})\/(\d{1,2})\/(\d{4})[^]*?hasta\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/)))
+  return{desde:`${m[3]}-${pad(m[2])}-${pad(m[1])}`,hasta:`${m[6]}-${pad(m[5])}-${pad(m[4])}`};
+ const fs=[...t.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)].map(x=>`${x[3]}-${pad(x[2])}-${pad(x[1])}`).filter(f=>+f.slice(5,7)>=1&&+f.slice(5,7)<=12&&+f.slice(8,10)>=1&&+f.slice(8,10)<=31);
+ if(fs.length>=2&&fs[1]>=fs[0])return{desde:fs[0],hasta:fs[1]};
  return null;
 }
 const CAR_CTA_RE=/^(n[°ºo]?\.?\s*de\s*cuenta|n[°ºo]?\s*cuenta|cuenta|cta\.?|numero de cuenta|n[uú]mero de cuenta)$/;
@@ -87,7 +98,7 @@ function carHeader(row){
  if(f<0)return null;
  const buscar=(re,excluir)=>c.findIndex((x,i)=>i!==f&&x&&!(excluir&&excluir.test(x))&&re.test(x));
  const desc=buscar(/descrip|glosa|detalle|concepto|movimiento|transaccion/,/tipo/);
- const doc=buscar(/documento|^n[°ºo]?\s*doc|^nro|^n[uú]mero/);
+ const doc=buscar(/documento|^docto|^n[°ºo]?\s*doc|^nro|^n[uú]mero/);
  const cargo=buscar(/cargo|cheque|giro|debito/,/saldo/);
  const abono=buscar(/abono|deposit|credito/,/saldo/);
  const monto=buscar(/^(monto|importe|valor)\b/,/saldo/);
@@ -116,8 +127,14 @@ function carParseFilas(rows,meta){
  const per=res.periodo?{desde:res.periodo.desde,hasta:res.periodo.hasta,desdeY:+res.periodo.desde.slice(0,4),hastaY:+res.periodo.hasta.slice(0,4)}:null;
  res.cuenta=carCuentaNum(limpio);
  res.empresa=carEmpresa(limpio);
+ if(!res.cuenta&&meta.cuenta)res.cuenta=meta.cuenta;
+ if(!res.empresa&&meta.empresa)res.empresa=meta.empresa;
  res.saldoInicial=carValorNum(limpio,CAR_SALDO_INI_RE);
  res.saldoFinal=carValorNum(limpio,CAR_SALDO_FIN_RE);
+ if(meta.resumen){
+  if(res.saldoInicial==null&&meta.resumen.saldoInicial!=null)res.saldoInicial=meta.resumen.saldoInicial;
+  if(res.saldoFinal==null&&meta.resumen.saldoFinal!=null)res.saldoFinal=meta.resumen.saldoFinal;
+ }
  let fechaPrev='',saldoPrev=res.saldoInicial,ultimoSaldo=null,descuadres=0,conSaldo=0,conSaldoNZ=0;
  for(let r=hi+1;r<limpio.length;r++){
   const row=limpio[r];const fRaw=carTxt(row[H.fecha]),dRaw=carTxt(row[H.desc]);
@@ -150,10 +167,24 @@ function carParseFilas(rows,meta){
  }
  if(res.saldoFinal==null&&ultimoSaldo!=null&&ultimoSaldo!==0)res.saldoFinal=ultimoSaldo;
  if(!res.movs.length){res.error='La cartola no tiene movimientos que se puedan leer. Revisa que tenga Fecha, Descripción y Cargo/Abono (o Monto).';return res}
+ if(conSaldo&&res.saldoFinal!=null&&Math.abs(res.saldoFinal)>=100000){
+  const maxSaldo=Math.max(...res.movs.map(m=>Math.abs(+m.saldo||0)));
+  if(maxSaldo>0&&maxSaldo<Math.abs(res.saldoFinal)/10){
+   res.movs.forEach(m=>delete m.saldo);conSaldo=0;descuadres=0;
+   res.avisos.push('La columna Saldo por fila de la cartola viene cortada o incompleta: no se usó para validar; se validó contra el resumen.');
+  }
+ }
  if(conSaldo&&!conSaldoNZ){
   res.movs.forEach(m=>delete m.saldo);ultimoSaldo=null;descuadres=0;
   res.avisos.push('La cartola trae la columna Saldo en cero (el banco no informó el saldo por fila): no se pudo validar la corrida de saldos.');
  }else if(descuadres>0)res.avisos.push(`El saldo de la cartola no calza en ${descuadres} fila(s): revisa los montos antes de importar.`);
+ if(meta.resumen){
+  const sumaAb=sum(res.movs.filter(m=>m.monto>0),m=>m.monto),sumaCa=-sum(res.movs.filter(m=>m.monto<0),m=>m.monto);
+  if(meta.resumen.totalAbonos!=null&&Math.abs(sumaAb-meta.resumen.totalAbonos)>5)
+   res.avisos.push(`La suma de los abonos leídos (${fmt(sumaAb)}) no calza con el resumen de la cartola (${fmt(meta.resumen.totalAbonos)}): revisa los montos antes de importar.`);
+  if(meta.resumen.totalCargos!=null&&Math.abs(sumaCa-meta.resumen.totalCargos)>5)
+   res.avisos.push(`La suma de los cargos leídos (${fmt(sumaCa)}) no calza con el resumen de la cartola (${fmt(meta.resumen.totalCargos)}): revisa los montos antes de importar.`);
+ }
  res.ok=true;return res;
 }
 /* ---- Excel .xlsx sin librerías: se abre el ZIP y se lee la primera hoja ---- */
@@ -233,13 +264,13 @@ function carLeerPdf(u8,nombre){
  return{ok:false,origen:'pdf',archivo:nombre||'',error:'La lectura automática de cartolas en PDF todavía no está disponible: descarga la cartola en Excel o CSV desde el banco e impórtala.'};
 }
 /* ---- Entrada única por archivo (detecta el tipo por su contenido) ---- */
-async function cartolaDesdeU8(nombre,u8){
+async function cartolaDesdeU8(nombre,u8,opts){
  nombre=nombre||'';const ext=(nombre.toLowerCase().match(/\.([a-z0-9]+)$/)||[])[1]||'';
  if(u8.length>4&&u8[0]===0x50&&u8[1]===0x4b)return carParseFilas(await carXlsxRowsDe(u8),{origen:'xlsx',archivo:nombre});
- if(u8.length>4&&u8[0]===0x25&&u8[1]===0x50&&u8[2]===0x44&&u8[3]===0x46)return carLeerPdf(u8,nombre);
+ if(u8.length>4&&u8[0]===0x25&&u8[1]===0x50&&u8[2]===0x44&&u8[3]===0x46)return carPdfLeer(u8,nombre,(opts&&opts.avisar)||null);
  if(u8.length>8&&u8[0]===0xD0&&u8[1]===0xCF&&u8[2]===0x11&&u8[3]===0xE0)return{ok:false,error:'El archivo es un Excel antiguo (.xls): ábrelo en Excel, guárdalo como .xlsx o CSV y vuelve a importarlo.'};
  if(ext==='xlsx')return{ok:false,error:'El archivo no es un Excel .xlsx válido.'};
- if(ext==='pdf')return carLeerPdf(u8,nombre);
+ if(ext==='pdf')return carPdfLeer(u8,nombre,(opts&&opts.avisar)||null);
  const txt=new TextDecoder('utf-8').decode(u8);
  const r=carParseTexto(txt,nombre);
  if(!r.ok&&txt.indexOf('\uFFFD')>=0){const r2=carParseTexto(new TextDecoder('latin1').decode(u8),nombre);if(r2.ok)return r2}

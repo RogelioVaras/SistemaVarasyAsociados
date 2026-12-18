@@ -45,10 +45,11 @@ async function siiLoteEjecutar(tipo){
 }
 /* Importación de cartolas: lee el archivo elegido y guarda los movimientos tildados. */
 async function cartolaLeerArchivo(file){
- S.f.cartola=null;S.busy=true;render();
- try{const u8=new Uint8Array(await file.arrayBuffer());S.f.cartola=await cartolaDesdeU8(file.name,u8)}
+ S.f.cartola=null;S.f.cartolaProg='';S.busy=true;render();
+ const avisar=m=>{S.f.cartolaProg=m||'';const el=document.getElementById('cartola-prog');if(el)el.textContent=S.f.cartolaProg};
+ try{const u8=new Uint8Array(await file.arrayBuffer());S.f.cartola=await cartolaDesdeU8(file.name,u8,{avisar})}
  catch(e){S.f.cartola={ok:false,error:(e&&e.message)||'No se pudo leer el archivo.'}}
- finally{S.busy=false;render()}
+ finally{S.busy=false;S.f.cartolaProg='';render()}
 }
 async function cartolaGuardarMovs(r,idxs,cta){
  const porMes={};

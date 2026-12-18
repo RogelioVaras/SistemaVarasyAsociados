@@ -43,9 +43,9 @@ function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+n
 function vCartolaPanel(){const cr=S.f.cartola;
  const cabecera=`<div style="margin-top:12px">
   <div class="row" style="margin-bottom:6px;flex-wrap:wrap;gap:8px"><input type="file" accept=".xlsx,.xls,.csv,.txt,.pdf" id="imp-file-cartola"><span class="muted">Excel .xlsx, CSV/TXT o PDF</span></div>
-  <p class="muted" style="margin:0 0 6px;font-size:12.5px">El archivo se lee en tu navegador, sin subirlo a internet. Se reconocen cartolas en Excel (Cartola de cuenta corriente y Cartola histórica) y en CSV con columnas Fecha, Descripción y Cargo/Abono o Monto. Si el PDF viene como imagen o con contraseña, la app lo avisa.</p>
+  <p class="muted" style="margin:0 0 6px;font-size:12.5px">El archivo se lee en tu navegador, sin subirlo a internet. Se reconocen cartolas en Excel (Cartola de cuenta corriente y Cartola histórica) y en CSV con columnas Fecha, Descripción y Cargo/Abono o Monto. Los PDF digitales se leen directo; los PDF que vienen como imagen (por ejemplo Scotiabank) se leen con OCR, que puede demorar y equivocarse en algún monto: revisa la vista previa y los avisos antes de importar.</p>
   <textarea id="imp-txt-cartola" data-imp="cartola" placeholder="También puedes pegar aquí una cartola en CSV:&#10;Fecha;Descripción;Cargo;Abono&#10;02/10/2026;Transferencia cliente;;350.000">${esc(S.imp.cartola||'')}</textarea>
-  <div class="row" style="margin-top:8px"><button class="btn" data-act="cartola-texto">Analizar texto pegado</button></div></div>`;
+  <div class="row" style="margin-top:8px"><button class="btn" data-act="cartola-texto">Analizar texto pegado</button></div><p class="muted" id="cartola-prog" style="margin:8px 0 0;font-size:12.5px">${esc(S.f.cartolaProg||'')}</p></div>`;
  if(!cr)return cabecera;
  if(!cr.ok)return cabecera+`<div class="note warn" style="margin-top:10px">${esc(cr.error||'No se pudo leer la cartola.')}</div>`;
  const movs=cr.movs||[];const nuevos=movs.filter(m=>!m.dup).length;const dups=movs.length-nuevos;
