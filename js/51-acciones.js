@@ -484,7 +484,7 @@ const A={
  'inv-add':async()=>{const f=S.f.inv||{};if(!/^\S+@\S+\.\S+$/.test(f.email||'')){toast('Escribe un correo válido.','err');return}
    const rol=RANGO_ROL[f.rol]&&RANGO_ROL[f.rol]<=(RANGO_ROL[S.rol]||1)?f.rol:'lector';
    await invitarMiembro(S.empId,f.email.trim(),rol);S.f.inv={email:'',rol:rol}},
- 'csv':t=>exportar(t.dataset.what),
+ 'csv':t=>exportar(t.dataset.what),'xlsx':t=>exportar(t.dataset.what,'xlsx'),
  'pdf':t=>exportPDF(t.dataset.what,t.dataset.id)
 };
 const CONFIRM={
