@@ -283,6 +283,21 @@ const A={
  'remu-calc':async()=>{const ym=ymSel();chkBloq(ym);if(!ufMes(ym)||!utm(ym)){S.showImp.param=true;toast('Ingresa la UF y la UTM del mes en Parámetros previsionales.','err');return}
   const doc=clone(S.remu[ym]||{});const prev=Object.fromEntries((doc.liqs||[]).map(l=>[l.tid,l]));const liqs=[];
   for(const t of trabActivos(ym))liqs.push(liqFromTrab(t,ym,prev[t.id]));doc.liqs=liqs;await putE(`remu/${ym}`,doc);await audit('crear','Remuneraciones',`Cálculo de ${liqs.length} liquidaciones de ${perTxt()}`,null,`Líquido total ${fmt(sum(liqs,l=>l.c.liq))}`);toast(`${liqs.length} liquidaciones calculadas`)},
+ 'remu-cerrar':async()=>{const ym=ymSel();if(!ym){toast('Elige un mes en el selector de arriba.','err');return}chkBloq(ym);
+  if(!ufMes(ym)||!utm(ym)){S.showImp.param=true;toast('Ingresa la UF y la UTM del mes en Parámetros previsionales.','err');return}
+  const doc=clone(S.remu[ym]||{});const prev=Object.fromEntries((doc.liqs||[]).map(l=>[l.tid,l]));const liqs=[];
+  for(const t of trabActivos(ym))liqs.push(liqFromTrab(t,ym,prev[t.id]));doc.liqs=liqs;await putE(`remu/${ym}`,doc);
+  if(!liqs.length){toast('No hay trabajadores activos en el período.','err');return}
+  await audit('crear','Remuneraciones',`Cálculo de ${liqs.length} liquidaciones de ${perTxt()}`,null,`Líquido total ${fmt(sum(liqs,l=>l.c.liq))}`);
+  const ex=asientos().find(a=>a.origen&&a.origen.kind==='remu'&&a.origen.ym===ym);const a=asientoRemu(ym,liqs,ex);
+  if(Math.round(sum(a.lineas,l=>l.debe))!==Math.round(sum(a.lineas,l=>l.haber))){toast('La centralización no cuadra; revisa las liquidaciones.','err');return}
+  await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);
+  const trab=Object.fromEntries(trabajadores().map(t=>[t.id,t]));const sin=liqs.filter(l=>!emailOk((trab[l.tid]||{}).email)).length;
+  toast(`Mes cerrado: ${liqs.length} liquidación(es) y comprobante N°${a.numero}. ${sin?`${sin} trabajador(es) sin correo; `:''}Puedes enviarlas desde Enviar liquidaciones.`)},
+ 'remu-env-cfg':()=>{S.showImp.remuEnv=!S.showImp.remuEnv},
+ 'remu-env-save':async()=>{const e=emp();if(!e)return;if(S.ro){toast('Tu rol es Lector: no puedes programar envíos.','err');return}
+  const f=S.f.remuEnv||{};const dia=Math.max(1,Math.min(28,Math.round(+String(f.dia!==undefined?f.dia:((e.remuEnvio||{}).dia??5))||5)));
+  await saveEmp({remuEnvio:{...(e.remuEnvio||{}),activo:true,dia}});S.f.remuEnv=null;toast(`Envío programado: día ${dia} de cada mes`)},
  'liq-ver':t=>{S.liqVer=S.liqVer===t.dataset.id?null:t.dataset.id},
  'liq-cerrar':()=>{S.liqVer=null},
  'liq-edit':t=>{const l=((S.remu[ymSel()]||{}).liqs||[]).find(x=>x.tid===t.dataset.id);if(!l)return;S.f.liq={tid:l.tid,nombre:l.nombre,dias:String(l.dias??30),hx:String(l.hx||0),bonos:String(l.bonos||0),otrosNoImp:String(l.otrosNoImp||0),anticipos:String(l.anticipos||0),otrosDesc:String(l.otrosDesc||0)};window.scrollTo(0,0)},
@@ -522,6 +537,7 @@ const CONFIRM={
  delLiq:async tid=>{const ym=ymSel();chkBloq(ym);const doc=clone(S.remu[ym]||{});const ol=(doc.liqs||[]).find(l=>l.tid===tid);if(ol)await audit('eliminar','Liquidación',`${ol.nombre} · ${perTxt()}`,`líquido ${fmt(ol.c.liq)}`,null);doc.liqs=(doc.liqs||[]).filter(l=>l.tid!==tid);await putE(`remu/${ym}`,doc)},
  delRegla:async x=>{const [k,rut]=x.split(':');await guardarRegla(k,rut,null);toast('Regla quitada')},
  rcfgQuitar:async()=>{const cfg={...(S.resumenCfg||{}),activo:false};await put('config/resumen-cartera',cfg);S.resumenCfg=cfg;toast('Resumen diario desactivado')},
+ remuEnvioQuitar:async()=>{const e=emp();if(!e)return;await saveEmp({remuEnvio:{...(e.remuEnvio||{}),activo:false}});toast('Envío de liquidaciones desactivado')},
  delMiembro:async uid=>{await quitarMiembro(S.empId,uid)},
  invDel:async email=>{await cancelarInvitacion(S.empId,email)},
  semDel:async fecha=>{await del(ep('semanal/'+fecha));toast('Corte eliminado')},

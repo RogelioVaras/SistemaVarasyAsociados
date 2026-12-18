@@ -59,7 +59,7 @@ function vRemu(){const e=emp();if(!e)return head('Remuneraciones','')+noEmp();if
   <tr><td class="muted">Aportes del empleador (reforma ${fmt(c.ref)} · cesantía ${fmt(c.afcE)} · mutual ${fmt(c.mut)})</td><td class="n muted">${fmt(c.aportes)}</td></tr><tr><td class="muted">Costo total empresa</td><td class="n muted">${fmt(c.costo)}</td></tr></tbody></table></div></div></div>`})():'';
  const inst={};for(const l of liqs){const a='AFP '+l.afp;inst[a]=(inst[a]||0)+l.c.afp+l.c.ref;const s=l.salud;inst[s]=(inst[s]||0)+l.c.salud;inst['Seguro de cesantía (AFC)']=(inst['Seguro de cesantía (AFC)']||0)+l.c.afcT+l.c.afcE;inst['Mutual de seguridad']=(inst['Mutual de seguridad']||0)+l.c.mut}
  const dj=dj1887(S.anio);
- return head('Remuneraciones',`${esc(perTxt())} · ${liqs.length} liquidaciones${ex?` · centralizada en asiento N°${ex.numero}`:''}`,`${expBtns('remu')}${lock?'<span class="pill">Período cerrado</span>':`<button class="btn" data-act="remu-calc" ${sinTrab?'disabled':''}>${liqs.length?'Recalcular liquidaciones':'Calcular liquidaciones'}</button>`}${liqs.length?`<a class="btn" href="#remu-central">Centralización de remuneraciones</a>`:''}`)+
+ return head('Remuneraciones',`${esc(perTxt())} · ${liqs.length} liquidaciones${ex?` · centralizada en asiento N°${ex.numero}`:''}`,`${expBtns('remu')}${lock?'<span class="pill">Período cerrado</span>':`<button class="btn" data-act="remu-calc" ${sinTrab?'disabled':''}>${liqs.length?'Recalcular liquidaciones':'Calcular liquidaciones'}</button><button class="btn pri" data-act="remu-cerrar" ${sinTrab?'disabled':''}>Cerrar mes de remuneraciones</button>`}${liqs.length?`<a class="btn" href="#remu-central">Centralización de remuneraciones</a>`:''}`)+
  (sinTrab?`<div class="note warn">Primero crea las fichas en <a href="#trabajadores">Trabajadores</a>.</div>`:'')+(desact?'<div class="note warn">Las liquidaciones cambiaron después de centralizar. Actualiza el asiento en <a href="#remu-central">Centralización de remuneraciones</a>.</div>':'')+
  vParamRemu(ym)+edit+detH+
  `<div class="kpis"><div class="kpi"><span>Total haberes</span><b>${fmt(T.hab||0)}</b></div><div class="kpi"><span>Líquido a pagar</span><b>${fmt(T.liq||0)}</b></div><div class="kpi"><span>Impuesto único (cód. 48)</span><b>${fmt(T.iu||0)}</b><small>Se suma solo al F29</small></div><div class="kpi"><span>Costo empresa</span><b>${fmt(T.costo||0)}</b><small>Aportes ${fmt(T.aportes||0)}</small></div></div>
@@ -112,11 +112,18 @@ function vRemuCentral(){const e=emp();const Ti='Centralización de remuneracione
    con la función de Supabase. Muestra quién tiene correo y el estado de cada envío. */
 function vEnvLiq(){const e=emp();const Ti='Enviar liquidaciones de sueldo';
  if(!e)return head(Ti,'')+noEmp();if(!ready())return loading();
+ const rv=e.remuEnvio||{};const openC=!!S.showImp.remuEnv;const rvf=S.f.remuEnv||{};const diaSel=+String(rvf.dia!==undefined?rvf.dia:(rv.dia??5));
+ const cfgBtn=`<button class="btn" data-act="remu-env-cfg">${openC?'Cerrar programación':'Programar envío'}</button>`;
+ const cfgSheet=openC?`<div class="sheet"><div class="sheet-h"><h2>Envío automático de liquidaciones</h2><span class="sub">${rv.activo?`Activo · día ${rv.dia} de cada mes${rv.ultimoEnvio?` · último envío: ${esc(rv.ultimoEnvio)}`:''}${rv.ultimoIntento&&rv.ultimoEstado==='error'?' · último intento con error':''}`:'Desactivado'}</span></div><div class="sheet-b">
+  <p class="muted" style="margin:0 0 10px;font-size:12.5px">El día elegido de cada mes se arma el PDF de cada liquidación del mes anterior y se envía por correo a los trabajadores que tengan correo en su ficha.${rv.enviadas!=null?` Último envío automático: ${rv.enviadas} enviada(s)${rv.sinCorreo?`, ${rv.sinCorreo} sin correo`:''}.`:''}</p>
+  <div class="form"><label>Día del mes<select id="rv-dia" data-f="remuEnv.dia">${Array.from({length:28},(_,i)=>i+1).map(d=>`<option value="${d}" ${diaSel===d?'selected':''}>${d}</option>`).join('')}</select></label></div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" data-act="remu-env-save">Guardar y activar</button>${rv.activo?confirmBtn('remuEnvioQuitar','Desactivar'):''}</div>
+  ${rv.ultimoError?`<div class="note warn" style="margin-top:10px">${esc(rv.ultimoError)}</div>`:''}</div></div>`:'';
  const selMes=`<label class="fl">Período<select id="el-mes" data-top="mes"><option value="0"${!S.mes?' selected':''}>Elige un mes…</option>${MESES.map((m,i)=>`<option value="${i+1}"${S.mes===i+1?' selected':''}>${m} ${S.anio}</option>`).join('')}</select></label>`;
- if(!S.mes)return head(Ti,`Año ${S.anio} · elige el mes de las liquidaciones`,selMes)+
+ if(!S.mes)return head(Ti,`Año ${S.anio} · elige el mes de las liquidaciones`,selMes+cfgBtn)+cfgSheet+
   `<div class="sheet"><div class="empty"><h3>Sin período elegido</h3><p>Las liquidaciones se envían mes a mes: elige el mes y aparecerán los trabajadores con su correo.</p></div></div>`;
  const ym=ymSel();const liqs=((S.remu[ym]||{}).liqs||[]).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
- if(!liqs.length)return head(Ti,`${esc(perTxt())} · sin liquidaciones`,selMes)+
+ if(!liqs.length)return head(Ti,`${esc(perTxt())} · sin liquidaciones`,selMes+cfgBtn)+cfgSheet+
   `<div class="sheet"><div class="empty"><h3>No hay liquidaciones en ${esc(perTxt())}</h3><p>Primero se calculan en <a href="#remu">Remuneraciones</a>.</p></div></div>`;
  const trab=Object.fromEntries(trabajadores().map(t=>[t.id,t]));
  const env=enviosDe(ym);const listo=correoListo();
@@ -126,14 +133,14 @@ function vEnvLiq(){const e=emp();const Ti='Enviar liquidaciones de sueldo';
  const botonTodos=conMail.length&&listo
   ?`<button class="btn ${armado?'danger armed':'pri'}" data-confirm="envTodos">${armado?'Confirmar envío a todos':`Enviar a todos (${conMail.length})`}</button>`
   :`<button class="btn pri" disabled>Enviar a todos (${conMail.length})</button>`;
- const acciones=selMes+(listo&&conMail.length?`<button class="btn" data-act="env-prueba" title="Manda la primera liquidación a tu propio correo">Enviar prueba a mi correo</button>`:'')+botonTodos;
+ const acciones=selMes+cfgBtn+(listo&&conMail.length?`<button class="btn" data-act="env-prueba" title="Manda la primera liquidación a tu propio correo">Enviar prueba a mi correo</button>`:'')+botonTodos;
  const filas=liqs.map(l=>{const t=trab[l.tid]||{};const mail=String(t.email||'').trim();const ev=env[l.tid];
   let estado='<span class="pill">Sin enviar</span>';
   if(ev&&ev.ok)estado=`<span class="pill ok">Enviado ${fd(String(ev.t).slice(0,10))} ${new Date(ev.t).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}</span> <span class="muted">a ${esc(ev.email||'')}</span>`;
   else if(ev&&!ev.ok)estado=`<span class="pill bad">Falló el envío</span> <span class="muted">${esc(String(ev.error||'').slice(0,70))}</span>`;
   const boton=emailOk(mail)&&listo?`<button class="btn sm pri" data-act="env-uno" data-id="${l.tid}">Enviar</button>`:'';
   return `<tr><td><b>${esc(l.nombre)}</b><br><span class="c">${rutFmt(l.rut)}</span></td><td class="c">${emailOk(mail)?esc(mail):'<span class="pill warn">Falta correo</span>'}</td><td class="n">${fmt((l.c||{}).liq)}</td><td>${estado}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${boton}</div></td></tr>`}).join('');
- return head(Ti,`${esc(perTxt())} · ${liqs.length} liquidaciones · ${enviadas} enviada(s)`,acciones)+
+ return head(Ti,`${esc(perTxt())} · ${liqs.length} liquidaciones · ${enviadas} enviada(s)`,acciones)+cfgSheet+
   (listo?'':'<div class="note warn">El envío por correo necesita la sesión en la nube. Entra con tu cuenta y vuelve a esta pantalla.</div>')+
   (sinMail?`<div class="note warn">${sinMail} trabajador(es) sin correo guardado. Complétalo en <a href="#trabajadores">Trabajadores</a> y vuelve aquí.</div>`:'')+
   `<div class="sheet"><div class="scroll"><table><thead><tr><th>Trabajador</th><th>Correo</th><th class="n">Líquido</th><th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div></div>`+
