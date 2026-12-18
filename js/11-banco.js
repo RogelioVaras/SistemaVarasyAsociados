@@ -23,3 +23,20 @@ async function asientoDeMov(m,contra){const v=Math.abs(+m.monto||0);
  const idx=L.findIndex(l=>l.cuenta===m.cuenta);await guardarAsiento(a,null);
  await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=a.id+':'+idx});
  return a}
+
+/* Cobranzas sugeridas: busca ventas impagas cuyo total calce con un depósito del banco y cuyo
+   RUT o nombre del cliente aparezca en la descripción de la transferencia. */
+function cobranzasSugeridas(m){if(!(+m.monto>0))return [];const k=claves();const cli=k.clientes;
+ const pagados=new Set();for(const a of asientos()){for(const l of (a.lineas||[])){if(l.cuenta!==cli||!(+l.haber>0)||!l.rut||l.ref==null)continue;if(a.origen&&a.origen.kind==='ventas'&&String(a.origen.docId))continue;pagados.add(rutClean(l.rut)+'|'+String(l.ref))}}
+ const digs=String(m.desc||'').replace(/[^0-9kK]/g,'');const dn=norm(m.desc||'');const out=[];
+ for(const d of docsDe('ventas')){if(!d.fecha||d.fecha>m.fecha)continue;if(Math.abs((new Date(m.fecha)-new Date(d.fecha))/864e5)>120)continue;if(Math.round(+d.total)!==Math.round(+m.monto))continue;
+  const key=rutClean(d.rut)+'|'+String(d.folio);if(pagados.has(key))continue;
+  const rc=rutClean(d.rut);const rutOK=rc.length>1&&digs.includes(rc.slice(0,-1));
+  const ws=norm(d.razon||'').split(/\s+/).filter(w=>w.length>3);const nmOK=ws.length>0&&ws.filter(w=>dn.includes(w)).length>=Math.min(2,ws.length);
+  if(!rutOK&&!nmOK)continue;out.push({d,rutOK,dd:Math.abs((new Date(m.fecha)-new Date(d.fecha))/864e5)});}
+ out.sort((a,b)=>(b.rutOK-a.rutOK)||(a.dd-b.dd));return out.map(x=>x.d)}
+/* Registra el cobro de una venta contra el depósito del banco y deja la partida conciliada. */
+async function cobrarMov(m,doc){const k=claves();const v=Math.abs(+m.monto||0);
+ const a={id:uid(),numero:nextNum(m.fecha.slice(0,4)),fecha:m.fecha,tipo:'Ingreso',glosa:`Cobro ${CORTO[doc.tipo]||doc.tipo} N°${doc.folio} ${doc.razon||''}`.trim(),
+  lineas:[{cuenta:m.cuenta,debe:v,haber:0},{cuenta:k.clientes,debe:0,haber:v,rut:rutClean(doc.rut),ref:String(doc.folio)}],origen:{kind:'cobro',docId:doc.id}};
+ await guardarAsiento(a,null);await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=a.id+':0'});return a}

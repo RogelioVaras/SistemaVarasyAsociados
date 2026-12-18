@@ -461,12 +461,15 @@ const A={
   const lin=lineasBanco(cta,h).filter(l=>!used.has(l.k));const pend=all.filter(m=>m._ym===ym&&!m.match);const res={};const dd=(a,b)=>Math.abs((new Date(a)-new Date(b))/864e5);
   for(const m of pend){let best=null;for(const l of lin){if(used.has(l.k)||Math.round(l.monto)!==Math.round(m.monto))continue;const d=dd(l.fecha,m.fecha);if(d<=5&&(!best||d<best.d))best={l,d}}if(best){used.add(best.l.k);res[m.id]=best.l.k}}
   const n=Object.keys(res).length;if(n)await putMovs(ym,o=>o.movs.forEach(x=>{if(res[x.id])x.match=res[x.id]}));
-  let k=0;for(const m of pend){if(res[m.id])continue;const rg=reglaBancoDe(m.desc);if(!rg)continue;await asientoDeMov(m,rg.cuenta);k++}
-  if(!n&&!k){toast('No encontré coincidencias de monto y fecha ni reglas que aplicar.');return}
-  const t=[];if(n)t.push(`${n} partida(s) conciliada(s) por monto y fecha`);if(k)t.push(`${k} contabilizada(s) y conciliada(s) por regla`);toast(t.join(' · '))},
+  let k=0,c=0;for(const m of pend){if(res[m.id])continue;
+   if(+m.monto>0){const digs=String(m.desc||'').replace(/[^0-9kK]/g,'');const exact=cobranzasSugeridas(m).filter(d=>digs.includes(rutClean(d.rut).slice(0,-1)));if(exact.length===1){await cobrarMov(m,exact[0]);c++;continue}}
+   const rg=reglaBancoDe(m.desc);if(!rg)continue;await asientoDeMov(m,rg.cuenta);k++}
+  if(!n&&!k&&!c){toast('No encontré coincidencias de monto y fecha ni reglas que aplicar.');return}
+  const t=[];if(n)t.push(`${n} partida(s) conciliada(s) por monto y fecha`);if(c)t.push(`${c} cobranza(s) registrada(s) por RUT y monto`);if(k)t.push(`${k} contabilizada(s) y conciliada(s) por regla`);toast(t.join(' · '))},
  'banco-regla-add':async()=>{const f=S.f.bregla||{};if(!bancoNorm(f.texto)){toast('Escribe una palabra clave de la descripción del banco.','err');return}if(!f.cuenta||!cm()[f.cuenta]){toast('Elige una cuenta.','err');return}const k=await guardarReglaBanco(f.texto,f.cuenta);S.f.bregla={texto:'',cuenta:f.cuenta};toast(`Regla guardada: los movimientos que digan “${k}” irán a ${ctaTxt(f.cuenta)}`)},
  'banco-regla-del':async t=>{await guardarReglaBanco(decodeURIComponent(t.dataset.id),null);toast('Regla quitada')},
  'desconc':async t=>{const m=movsTodos().find(x=>x.id===t.dataset.id);if(!m)return;await putMovs(m._ym,o=>{const x=o.movs.find(y=>y.id===m.id);if(x)x.match=null})},
+ 'conc-cobrar':async t=>{const id=t.dataset.id;const m=movsTodos().find(x=>x.id===id);const doc=docsDe('ventas').find(d=>d.id===t.dataset.doc);if(!m||!doc){toast('No se encontró el movimiento o la venta.','err');return}S.sel={mov:null,lin:null};await cobrarMov(m,doc);toast(`Cobro registrado: ${CORTO[doc.tipo]||doc.tipo} N°${doc.folio} ${doc.razon||''}`)},
  'mov-cont':async()=>{const m=movsTodos().find(x=>x.id===S.sel.mov);if(!m)return;const contra=(S.f.cont||{}).cuenta||plan().find(c=>c.codigo!==m.cuenta).codigo;S.sel={mov:null,lin:null};const a=await asientoDeMov(m,contra);
   const partes=bancoNorm(m.desc).split(' ').filter(Boolean);let aviso='';
   if(partes.length>=2){const clave=await guardarReglaBanco(m.desc,contra);if(clave)aviso=`. Regla guardada: los movimientos que digan “${clave}” irán a ${ctaTxt(contra)}`}

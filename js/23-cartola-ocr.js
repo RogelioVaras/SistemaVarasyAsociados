@@ -71,7 +71,13 @@ function carColumnas(lineas){
  if(!anchors.cargo&&!anchors.abono&&!anchors.monto)return null;
  const orden=Object.keys(anchors).sort((a,b)=>anchors[a].x-anchors[b].x);
  const bounds=[];for(let i=0;i<orden.length-1;i++)bounds.push((anchors[orden[i]].x+anchors[orden[i+1]].x)/2);
- const colDe=w=>{const cx=w.x+(w.w||0)/2;let i=0;while(i<bounds.length&&cx>bounds[i])i++;return orden[i]};
+ const nums=orden.filter(k=>k==='cargo'||k==='abono'||k==='monto'||k==='saldo');
+ // Los montos van alineados a la derecha dentro de su columna (ej. Scotiabank: "$ -9.000" termina
+ // más cerca del borde derecho de Cargos que del inicio de Abonos). Para textos se usa el centro.
+ const colDe=w=>{const txt=String(w.t||'').trim();
+  const esMonto=/^\$|^[-+]/.test(txt)||/\d[.,]\d/.test(txt);
+  if(esMonto&&nums.length){const wr=w.x+(w.w||0);let best=nums[0],bd=1e9;for(const k of nums){const a=anchors[k];const d=Math.abs(wr-(a.x+(a.w||0)));if(d<bd){bd=d;best=k}}return best}
+  const cx=w.x+(w.w||0)/2;let i=0;while(i<bounds.length&&cx>bounds[i])i++;return orden[i]};
  const std={fecha:'Fecha',desc:'Descripción',doc:'Documento',cargo:'Cargos',abono:'Abonos',monto:'Monto',saldo:'Saldo'};
  return {lineas,head,anchors,orden,colDe,std};
 }
@@ -79,11 +85,14 @@ function carColumnas(lineas){
 function carResumenDeLineas(lineas){
  for(let i=0;i<lineas.length;i++){
   const tx=lineas[i].ws.map(w=>({w,n:carNorm(w.t)}));
-  if(!tx.some(x=>x.n==='saldo')||!tx.some(x=>/anterior|inicial/.test(x.n)))continue;
+  const haySaldo=tx.some(x=>/^saldo\b/.test(x.n)&&/anterior|inicial|actual|final/.test(x.n))||(tx.some(x=>x.n==='saldo')&&tx.some(x=>/anterior|inicial/.test(x.n)));
+  if(!haySaldo)continue;
   const labels=[];
   for(let k=0;k<tx.length;k++){
    const n=tx[k].n;
-   if(n==='saldo'&&tx[k+1]){
+   if(/^saldo\b/.test(n)&&/anterior|inicial/.test(n))labels.push({k:'saldoInicial',x:tx[k].w.x});
+   else if(/^saldo\b/.test(n)&&/actual|final/.test(n))labels.push({k:'saldoFinal',x:tx[k].w.x});
+   else if(n==='saldo'&&tx[k+1]){
     if(/anterior|inicial/.test(tx[k+1].n))labels.push({k:'saldoInicial',x:tx[k].w.x});
     else if(/actual|final/.test(tx[k+1].n))labels.push({k:'saldoFinal',x:tx[k].w.x});
    }else if(/deposito/.test(n)&&labels.every(x=>x.k!=='totalAbonos'))labels.push({k:'totalAbonos',x:tx[k].w.x});
@@ -91,7 +100,7 @@ function carResumenDeLineas(lineas){
   }
   if(!labels.length)continue;
   let vals=null;
-  for(let j=i+1;j<Math.min(lineas.length,i+4);j++){
+  for(let j=i;j<Math.min(lineas.length,i+4);j++){
    const nums=lineas[j].ws.filter(w=>carNum(w.t)!=null&&carNum(w.t)!==0).map(w=>({v:carNum(w.t),x:w.x+(w.w||0)/2}));
    if(nums.length>=2){vals=nums;break}
   }
