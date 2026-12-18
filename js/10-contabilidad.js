@@ -26,7 +26,7 @@ function asientoDeDoc(kind,d,numero){const k=claves();const s=+d.tipo===61?-1:1;
  const add=(cuenta,monto,lado,aux)=>{monto=Math.round(monto||0);if(!monto)return;let debe=0,haber=0;if((lado==='D')===(s>0))debe=monto;else haber=monto;L.push({cuenta,debe,haber,...(aux&&d.rut?{rut:rutClean(d.rut),ref:String(d.folio)}:{})})};
  const total=Math.round(+d.total||0),iva=Math.round(+d.iva||0);
  if(kind==='compras'){const uc=Math.round(+d.ivaUC||0);const cf=iva+uc;add(d.cuenta||k.compras,total-cf,'D');add(k.ivaCF,cf,'D');if(+d.tipo===46){add(k.proveedores,total-iva,'H',1);add(k.ivaRet,iva,'H')}else add(k.proveedores,total,'H',1)}
- else{const ex=Math.round(+d.exento||0);add(k.clientes,total,'D',1);add(d.cuenta||k.ventas,total-iva-ex,'H');add(k.ventasEx,ex,'H');add(k.ivaDF,iva,'H')}
+ else{const ex=Math.round(+d.exento||0);add(k.clientes,total,'D',1);add(d.cuenta||k.ventas,total-iva-ex,'H');add((d.cuenta&&d.cuenta!==k.ventas)?d.cuenta:k.ventasEx,ex,'H');add(k.ivaDF,iva,'H')}
  return{id:d.asientoId||uid(),numero,fecha:d.fecha,tipo:'Traspaso',glosa:`${kind==='compras'?'Compra':'Venta'} ${CORTO[d.tipo]||d.tipo} N°${d.folio} ${d.razon||''}`.trim(),lineas:L,origen:{kind,docId:d.id}}}
 function docsDe(kind){return Object.entries(S.rcv).flatMap(([ym,v])=>((v&&v[kind])||[]).map(d=>({...d,_ym:ym})))}
 /* Cruce del Registro de Compras del SII con los documentos ya registrados en la empresa:
