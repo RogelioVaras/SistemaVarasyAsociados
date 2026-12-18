@@ -26,14 +26,17 @@ const TIPOS_V={33:'Factura electrónica',34:'Factura exenta',39:'Boleta electró
 const CORTO={33:'F33',34:'F34',39:'B39',41:'B41',46:'FC46',56:'ND56',61:'NC61',914:'DIN'};
 const REGIMENES=['14 D N°3 Pro Pyme General','14 D N°8 Pro Pyme Transparente','14 A Régimen General','Renta presunta','Otro'];
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+/* Menú lateral: de lo cotidiano a lo excepcional. Las etiquetas son cortas porque la barra
+   mide 232 px; el título completo de cada pantalla vive en su head(). */
 const VIEWS=[
- ['Administración',[['empresas','Empresas'],['usuarios','Usuarios'],['cartera','Panel de cartera'],['plan','Plan de cuentas'],['calendario','Calendario'],['resumen','Resumen']]],
- ['Registros',[['comprobante','Registrar comprobante contable'],['reg-compra','Registrar factura de compra'],['reg-venta','Registrar factura de venta'],['reg-honorarios','Registrar boleta de honorarios'],['activo','Activo fijo'],['ctacte','Cuentas corrientes']]],
+ ['Inicio',[['resumen','Resumen'],['cartera','Panel de cartera'],['calendario','Calendario tributario']]],
+ ['Registros',[['reg-compra','Factura de compra'],['reg-venta','Factura de venta'],['reg-honorarios','Boleta de honorarios'],['comprobante','Comprobante contable'],['activo','Activo fijo']]],
  ['Libros contables',[['diario','Libro diario'],['mayor','Libro mayor'],['compras','Libro de compras'],['ventas','Libro de ventas'],['honorarios','Libro de honorarios']]],
- ['Impuestos',[['iva','IVA y F29'],['renta','Renta anual']]],
- ['Recursos Humanos',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización de remuneraciones'],['env-liq','Enviar liquidaciones de sueldo']]],
- ['Tesorería',[['banco','Conciliación bancaria']]],
- ['Reportes',[['cobrar','Facturas por cobrar'],['pagar','Facturas por pagar'],['honPagar','Boletas de honorarios por pagar'],['balance','Balance 8 columnas'],['eeff','Estados financieros'],['cierre','Cierre y apertura'],['informe-iva','Informe de IVA'],['historial','Historial de cambios']]]
+ ['Tesorería',[['ctacte','Cuentas corrientes'],['banco','Conciliación bancaria']]],
+ ['Remuneraciones',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización'],['env-liq','Enviar liquidaciones']]],
+ ['Impuestos y cierre',[['iva','IVA y F29'],['informe-iva','Informe de IVA'],['renta','Renta anual'],['cierre','Cierre y apertura']]],
+ ['Reportes',[['cobrar','Facturas por cobrar'],['pagar','Facturas por pagar'],['honPagar','Boletas de honorarios por pagar'],['balance','Balance 8 columnas'],['eeff','Estados financieros']]],
+ ['Administración',[['empresas','Empresas'],['usuarios','Usuarios'],['plan','Plan de cuentas'],['historial','Historial de cambios']]]
 ];
 /* Aviso de responsabilidad: va SOLO en los informes impresos (PDF), no en pantalla. */
 const AVISO_INFORME='Aviso: este informe se genera a partir de los registros contables ingresados por la empresa y no constituye una auditoría ni un informe de auditoría. La administración de la empresa es responsable de la veracidad e integridad de esos registros; el sistema no responde por errores u omisiones de la información registrada ni por las decisiones que se tomen a partir de este informe.';
