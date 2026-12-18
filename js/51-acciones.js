@@ -334,6 +334,33 @@ const A={
   if(sum(a.lineas,l=>l.debe)!==sum(a.lineas,l=>l.haber)){toast('La centralización no cuadra; revisa las liquidaciones.','err');return}await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);toast(`Centralización N°${a.numero} ${ex?'actualizada':'creada'}`)},
  'regla-add':async t=>{const k=t.dataset.k;const f=S.f.regla||{};if(!rutOk(f.rut)){toast('El RUT no es válido.','err');return}if(!cm()[f.cuenta]){toast('Elige una cuenta.','err');return}await guardarRegla(k,f.rut,f.cuenta);S.f.regla={rut:'',cuenta:f.cuenta};toast('Regla guardada')},
  'reglas-aplicar':async t=>{const k=t.dataset.k;const R=rango();const list=docsDe(k).filter(d=>enRango(d.fecha,R)&&!bloq(d.fecha)&&!d.ivaAF&&!d.netoAF).filter(d=>{const r=reglaDe(k,d.rut);return r&&r!==d.cuenta}).map(d=>({...clone(d),cuenta:reglaDe(k,d.rut),_oldYm:d._ym}));if(!list.length)return;await guardarDocs(k,list);toast(`${list.length} documento(s) reclasificados con sus asientos`)},
+ 'f29-sii':async()=>{const e=emp();if(!e)return;if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
+  if(!(e.sii&&e.sii.guardado)){toast('Primero guarda las credenciales del SII en Administración → Empresas → Editar.','err');return}
+  const ym=ymSel();let r=null;try{r=await siiLlamar({accion:'rcv',empresaId:e.id,periodo:ym})}catch(err){toast((err&&err.message)||'No se pudo consultar el SII.','err');return}
+  if(!r||!r.ok){toast((r&&r.mensaje)||'No se pudo consultar el SII.','err');return}
+  const prev=(S.rcvsii||{})[ym]||{};const f29=r.f29||{};const tieneRem=f29.remanenteAnt!=null&&f29.remanenteAnt!=='';
+  await putE(`rcvsii/${ym}`,{...prev,ym,compras:prev.compras||r.compras||[],ventas:prev.ventas||r.ventas||[],remAnt:tieneRem?Math.round(+f29.remanenteAnt||0):(prev.remAnt??null),remFuente:tieneRem?'SII · F29 propuesta del período':(prev.remFuente||'Sin remanente en el F29'),f29,actualizado:r.actualizado||new Date().toISOString()});
+  const n=(f29.codigos||[]).length;toast(n?`F29 del SII cargado: ${n} código(s) del período ${ym}`:`F29 del SII cargado, sin códigos informados para ${ym}`)},
+ 'f29-asiento':async()=>{const ym=ymSel();const f29=((S.rcvsii||{})[ym]||{}).f29||{};const cods=Array.isArray(f29.codigos)?f29.codigos:[];
+  if(!cods.length){toast('Primero trae el F29 del SII del período con el botón Traer F29 del SII.','err');return}
+  if(asientos().some(a=>a.origen&&a.origen.kind==='f29'&&a.origen.ym===ym)){toast('Ya existe el asiento F29 de este período.','err');return}
+  const val=cod=>{const c=cods.find(x=>String(x.codigo)===cod);return c&&c.valor!==null&&c.valor!==undefined&&c.valor!==''?Math.round(+c.valor||0):null};
+  const deb=val('538')||0,credTot=val('537')||0;
+  const remAnt=val('504')||0,remSig=val('77')||0,ppm=val('62')||0,iu=val('48')||0,ret=val('151')||0,total=val('91');
+  const ivaDet=val('89')!=null?val('89'):Math.max(0,deb-credTot);
+  if(!deb&&!credTot&&!remAnt&&!remSig&&!ivaDet&&!ppm){toast('El F29 del SII de este período no trae IVA, remanente ni PPM que contabilizar (los códigos 538, 537, 77, 89 y 62 vienen en cero o no informados).','err');return}
+  const credPer=Math.max(0,credTot-remAnt);const k=claves();let pc=plan();
+  const ctaNom=(re,def)=>{const c=pc.find(x=>re.test(x.nombre||''));return c?c.codigo:def};
+  const ctaRem=ctaNom(/^Remanente cr[eé]dito fiscal/i,'1104003'),ctaPpm=ctaNom(/^PPM$/i,'1104002'),ctaPpmPag=ctaNom(/^PPM por pagar/i,'2102004');
+  let ctaIvaPag=ctaNom(/^IVA por pagar/i,'');let nueva='';
+  if(ivaDet>0&&!ctaIvaPag){let n=2102006;while(pc.some(c=>c.codigo===String(n)))n++;ctaIvaPag=String(n);pc=[...pc,{codigo:ctaIvaPag,nombre:'IVA por pagar F29',grupo:'PC'}];await saveEmp({plan:pc});nueva=ctaIvaPag}
+  const L=[];const add=(cuenta,debe,haber)=>{debe=Math.round(debe||0);haber=Math.round(haber||0);if(!debe&&!haber)return;L.push({cuenta,debe,haber})};
+  add(k.ivaDF||'2102001',deb,0);add(k.ivaCF||'1104001',0,credPer);add(ctaRem,0,remAnt);add(ctaIvaPag,0,ivaDet);add(ctaRem,remSig,0);
+  if(ppm){add(ctaPpm,ppm,0);add(ctaPpmPag,0,ppm)}
+  const sD=sum(L,l=>l.debe),sH=sum(L,l=>l.haber);if(Math.round(sD)!==Math.round(sH)){toast(`El F29 del SII no cuadra: débitos ${fmt(sD)} vs créditos ${fmt(sH)}. Revisa los códigos antes de generar el asiento.`,'err');return}
+  const [yy,mm]=ym.split('-').map(Number);const fecha=`${ym}-${pad(new Date(yy,mm,0).getDate())}`;
+  const a={id:uid(),numero:nextNum(String(yy)),fecha,tipo:'Traspaso',glosa:`Declaración F29 ${ym} según SII`,lineas:L,origen:{kind:'f29',ym,deb,credTot,remAnt,remSig,ivaDet,ppm,iu,ret,total}};
+  await guardarAsiento(a,null);toast(`Asiento F29 N°${a.numero} generado${nueva?` · se creó la cuenta ${nueva} IVA por pagar F29`:''}`)},
  'uc-ajuste':async()=>{const ym=ymSel();const x=ivaMes(ym);const v=x.uc-x.ucRec;if(!v)return;const k=claves();const ex=asientos().find(a=>a.origen&&a.origen.kind==='ajusteUC'&&a.origen.ym===ym);
   const a={id:ex?ex.id:uid(),numero:ex?ex.numero:nextNum(String(S.anio)),fecha:rango()[1],tipo:'Ajuste',glosa:`Ajuste IVA uso común no recuperable ${perTxt()}`,lineas:[{cuenta:k.compras,debe:v,haber:0},{cuenta:k.ivaCF,debe:0,haber:v}],origen:{kind:'ajusteUC',ym}};
   await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);toast(`Asiento de ajuste N°${a.numero} ${ex?'actualizado':'creado'}`)},

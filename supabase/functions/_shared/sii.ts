@@ -395,16 +395,26 @@ async function f29Propuesta(jar: Jar, rut: { cuerpo: string; dv: string }, ptrib
     'https://www4.sii.cl/propuestaf29ui/',
   );
   const d = env && env.data;
-  if (!esObj(d)) return { remanenteAnt: null as number | null, remanenteSig: null as number | null, fuente: '' };
+  if (!esObj(d)) return { remanenteAnt: null as number | null, remanenteSig: null as number | null, fuente: '', codigos: [] as F29Codigo[] };
   const lista = Array.isArray(d.listCodPropuestos) ? d.listCodPropuestos.filter(esObj) : [];
   const val = (cod: string): number | null => {
     const x = lista.find((c) => txt(c.codigo) === cod);
     return x && x.valor !== null && x.valor !== undefined && x.valor !== '' ? Math.round(Number(x.valor)) : null;
   };
-  return { remanenteAnt: val('504'), remanenteSig: val('77'), fuente: 'SII · F29 propuesta' };
+  const codigos = lista.map((c) => {
+    const crudo = c.valor;
+    const num = crudo !== null && crudo !== undefined && crudo !== '' && isFinite(Number(crudo)) ? Math.round(Number(crudo)) : null;
+    return {
+      codigo: txt(c.codigo),
+      valor: num,
+      concepto: txt(tomar(c, ['concepto', 'descripcion', 'descripcionCorta', 'glosa', 'nombre', 'descripcionConcepto'])).trim(),
+    };
+  }).filter((x) => x.codigo);
+  return { remanenteAnt: val('504'), remanenteSig: val('77'), fuente: 'SII · F29 propuesta', codigos };
 }
 
-export interface F29Resumen { remanenteAnt: number | null; remanenteSig: number | null; fuente: string }
+export interface F29Codigo { codigo: string; valor: number | null; concepto: string }
+export interface F29Resumen { remanenteAnt: number | null; remanenteSig: number | null; fuente: string; codigos?: F29Codigo[] }
 
 /* Trae del SII las compras, las ventas y el remanente del F29 de un período AAAA-MM. */
 export async function traerRcvDeSii(
