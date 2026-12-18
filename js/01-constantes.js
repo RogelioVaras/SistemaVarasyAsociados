@@ -28,6 +28,7 @@ const REGIMENES=['14 D N°3 Pro Pyme General','14 D N°8 Pro Pyme Transparente',
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 /* Menú lateral: de lo cotidiano a lo excepcional. Las etiquetas son cortas porque la barra
    mide 232 px; el título completo de cada pantalla vive en su head(). */
+const MAYOR_TODAS='__todas__';
 const VIEWS=[
  ['Inicio',[['resumen','Resumen'],['cartera','Panel de cartera'],['calendario','Calendario tributario']]],
  ['Registros',[['reg-compra','Factura de compra'],['reg-venta','Factura de venta'],['reg-honorarios','Boleta de honorarios'],['comprobante','Comprobante contable'],['activo','Activo fijo']]],

@@ -1,7 +1,9 @@
 /* Partida Doble · Exportación de libros y reportes a CSV. */
 function exportar(w){const e=emp();const R=rango();
  if(w==='diario'){const rows=[['N°','Fecha','Tipo','Glosa','Cuenta','Nombre cuenta','Debe','Haber','Detalle']];asientos().filter(a=>enRango(a.fecha,R)).forEach(a=>a.lineas.forEach(l=>rows.push([a.numero,fd(a.fecha),a.tipo,a.glosa,l.cuenta,ctaNom(l.cuenta),l.debe,l.haber,l.glosa||''])));return bajarCSV(nomArchivo('libro_diario'),rows)}
- if(w==='mayor'){const {si,movs}=mayorData(S.mayorCta);let s=si;const rows=[['Cuenta',ctaTxt(S.mayorCta)],['Fecha','N°','Glosa','Debe','Haber','Saldo'],['','','Saldo inicial','','',si]];movs.forEach(({a,l})=>{s+=(+l.debe||0)-(+l.haber||0);rows.push([fd(a.fecha),a.numero,a.glosa,l.debe,l.haber,s])});return bajarCSV(nomArchivo('mayor_'+S.mayorCta),rows)}
+ if(w==='mayor'){const una=k=>{const {si,movs}=mayorData(k);let s=si;const rows=[['Cuenta',ctaTxt(k)],['Fecha','N°','Glosa','Debe','Haber','Saldo'],['','','Saldo inicial','','',si]];movs.forEach(({a,l})=>{s+=(+l.debe||0)-(+l.haber||0);rows.push([fd(a.fecha),a.numero,a.glosa,l.debe,l.haber,s])});rows.push(['','','Totales y saldo final',sum(movs,m=>+m.l.debe||0),sum(movs,m=>+m.l.haber||0),s]);return rows};
+  if(S.mayorCta===MAYOR_TODAS){const rows=[];mayorCuentas().forEach((k,i)=>{if(i)rows.push([]);rows.push(...una(k))});return bajarCSV(nomArchivo('mayor_todas_las_cuentas'),rows)}
+  return bajarCSV(nomArchivo('mayor_'+S.mayorCta),una(S.mayorCta))}
  if(w==='compras'||w==='ventas'){const rows=[['Tipo','Folio','Fecha','RUT','Razón social','Exento','Neto','IVA',...(w==='compras'?['IVA no recuperable']:[]),'Total','Cuenta']];docsDe(w).filter(d=>enRango(d.fecha,R)).sort((a,b)=>a.fecha<b.fecha?-1:1).forEach(d=>rows.push([d.tipo,d.folio,fd(d.fecha),rutFmt(d.rut),d.razon,d.exento,d.neto,d.iva,...(w==='compras'?[d.ivaNoRec||0]:[]),d.total,d.cuenta]));return bajarCSV(nomArchivo('libro_'+w),rows)}
  if(w==='cobrar'||w==='pagar'){const {f,esCob,plazo,ver}=facturasFiltradas(w);
   const rows=[['RUT','Razón social','Tipo','Folio','Fecha','Vence','Días','Total',esCob?'Cobrado':'Pagado','Pendiente','Vencida']];

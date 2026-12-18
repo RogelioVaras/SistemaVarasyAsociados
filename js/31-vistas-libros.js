@@ -48,18 +48,25 @@ function vDiario(){const e=emp();if(!e)return head('Libro diario','')+noEmp();if
  <tr class="tot"><td></td><td>Totales del período</td><td class="n">${fmt(D)}</td><td class="n">${fmt(H)}</td><td>${Math.round(D)===Math.round(H)?'<span class="pill ok">Cuadra</span>':'<span class="pill bad">No cuadra</span>'}</td></tr>
  </tbody></table></div>`:`<div class="empty"><h3>${S.q?'Ningún asiento coincide con la búsqueda':`Sin asientos en ${esc(perTxt())}`}</h3><p>${S.q?'Prueba con otra palabra, un RUT o un monto exacto.':'Crea comprobantes en “Registrar comprobante contable” o registra facturas en “Registrar factura de compra” y “Registrar factura de venta”.'}</p></div>`}</div>`}
 
-function vMayor(){const e=emp();if(!e)return head('Libro mayor','')+noEmp();if(!ready())return loading();
- const R=rango();const usadas=[...new Set(asientos().filter(a=>a.fecha<=R[1]).flatMap(a=>(a.lineas||[]).map(l=>l.cuenta)))].sort();
- if(!S.mayorCta||!cm()[S.mayorCta])S.mayorCta=usadas[0]||plan()[0].codigo;const cta=S.mayorCta;const {si,movs}=mayorData(cta);let s=si;
- const td=sum(movs,m=>m.l.debe),th=sum(movs,m=>m.l.haber);
- return head('Libro mayor',`${esc(perTxt())} · saldo positivo = deudor, entre paréntesis = acreedor`,csvBtn('mayor'))+
- `<div class="sheet"><div class="sheet-h"><label class="fl" style="min-width:min(380px,100%)">Cuenta<select id="mayor-cta" data-top="mayor">${plan().map(c=>`<option value="${c.codigo}" ${c.codigo===cta?'selected':''}>${c.codigo} ${esc(c.nombre)}${usadas.includes(c.codigo)?'':' (sin movimientos)'}</option>`).join('')}</select></label><span class="pill">${GRUPOS[(cm()[cta]||{}).grupo]||''}</span></div>
- <div class="scroll"><table><thead><tr><th>Fecha</th><th>N°</th><th>Glosa</th><th class="n">Debe</th><th class="n">Haber</th><th class="n">Saldo</th></tr></thead><tbody>
+function mayorTabla(cta){const {si,movs}=mayorData(cta);let s=si;const td=sum(movs,m=>+m.l.debe||0),th=sum(movs,m=>+m.l.haber||0);
+ return `<div class="scroll"><table><thead><tr><th>Fecha</th><th>N°</th><th>Glosa</th><th class="n">Debe</th><th class="n">Haber</th><th class="n">Saldo</th></tr></thead><tbody>
  <tr class="sub"><td></td><td></td><td>Saldo inicial</td><td></td><td></td><td class="n">${fmt(si)}</td></tr>
  ${movs.map(({a,l})=>{s+=(+l.debe||0)-(+l.haber||0);return `<tr><td class="c">${fd(a.fecha)}</td><td class="c">${a.numero}</td><td>${esc(a.glosa)}${l.glosa?` <span class="muted">· ${esc(l.glosa)}</span>`:''}</td><td class="n">${fz(l.debe)}</td><td class="n">${fz(l.haber)}</td><td class="n">${fmt(s)}</td></tr>`}).join('')}
  ${movs.length?'':'<tr><td colspan="6" class="muted">Sin movimientos en el período.</td></tr>'}
  <tr class="tot"><td></td><td></td><td>Totales y saldo final</td><td class="n">${fmt(td)}</td><td class="n">${fmt(th)}</td><td class="n">${fmt(s)}</td></tr>
- </tbody></table></div></div>`}
+ </tbody></table></div>`}
+function vMayor(){const e=emp();if(!e)return head('Libro mayor','')+noEmp();if(!ready())return loading();
+ const usadas=mayorCuentas();
+ if(S.mayorCta!==MAYOR_TODAS&&(!S.mayorCta||!cm()[S.mayorCta]))S.mayorCta=usadas[0]||plan()[0].codigo;
+ const cta=S.mayorCta;
+ const sel=`<label class="fl" style="min-width:min(380px,100%)">Cuenta<select id="mayor-cta" data-top="mayor"><option value="${MAYOR_TODAS}"${cta===MAYOR_TODAS?' selected':''}>Todas las cuentas</option>${plan().map(c=>`<option value="${c.codigo}"${c.codigo===cta?' selected':''}>${c.codigo} ${esc(c.nombre)}${usadas.includes(c.codigo)?'':' (sin movimientos)'}</option>`).join('')}</select></label>`;
+ if(cta===MAYOR_TODAS){
+  return head('Libro mayor',`${esc(perTxt())} · saldo positivo = deudor, entre paréntesis = acreedor · ${usadas.length} cuenta(s) con movimientos`,csvBtn('mayor'))+
+  `<div class="sheet"><div class="sheet-h">${sel}<span class="sub">Las cuentas del plan sin movimientos no se listan.</span></div></div>`+
+  (usadas.length?usadas.map(k=>`<div class="sheet"><div class="sheet-h"><h2>${k} · ${esc(ctaNom(k))}</h2><span class="pill">${GRUPOS[(cm()[k]||{}).grupo]||''}</span></div>${mayorTabla(k)}</div>`).join(''):
+   `<div class="sheet"><div class="empty"><h3>Sin movimientos en ${esc(perTxt())}</h3><p>Todavía no hay cuentas con movimientos en el período.</p></div></div>`)}
+ return head('Libro mayor',`${esc(perTxt())} · saldo positivo = deudor, entre paréntesis = acreedor`,csvBtn('mayor'))+
+ `<div class="sheet"><div class="sheet-h">${sel}<span class="pill">${GRUPOS[(cm()[cta]||{}).grupo]||''}</span></div>${mayorTabla(cta)}</div>`}
 
 function docFormBlank(kind){const [d,h]=rango();const f=hoy();return{id:null,tipo:'33',folio:'',fecha:enRango(f,[d,h])?f:d,rut:'',razon:'',exento:'',neto:'',iva:'',ivaNoRec:'',total:'',cuenta:kind==='compras'?claves().compras:claves().ventas}}
 /* Registro en lote desde los listados del SII: casillas por fila, cuenta común y botón. */
