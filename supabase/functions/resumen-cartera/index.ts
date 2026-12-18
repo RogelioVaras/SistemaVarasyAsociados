@@ -52,6 +52,58 @@ async function actualizarConfig(data: any): Promise<void> {
   if (!r.ok) throw new Error('No se pudo actualizar la configuración del resumen.');
 }
 
+async function guardarDoc(path: string, parent: string, data: any): Promise<void> {
+  const r = await fetch(`${urlBase()}/rest/v1/documentos?on_conflict=path`, {
+    method: 'POST', headers: { ...cabSrv(), Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify({ path, parent, empresa_id: null, data, updated_at: new Date().toISOString() }),
+  });
+  if (!r.ok) throw new Error('No se pudo guardar ' + path + '.');
+}
+
+/* ---- Indicadores UF y UTM (mindicador.cl) ---- */
+
+async function traerIndicador(ruta: string, anio: string): Promise<Array<{ fecha: string; valor: number }>> {
+  const r = await fetch(`https://mindicador.cl/api/${ruta}/${anio}`, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return [];
+  const j = await r.json();
+  return Array.isArray(j?.serie) ? j.serie.map((x: any) => ({ fecha: String(x?.fecha || '').slice(0, 10), valor: Number(x?.valor) })).filter((x: any) => x.fecha && isFinite(x.valor) && x.valor > 0) : [];
+}
+const ufDelMes = (serie: Array<{ fecha: string; valor: number }>, ym: string) => {
+  let best: { fecha: string; valor: number } | null = null;
+  for (const x of serie) if (x.fecha.slice(0, 7) === ym && (!best || x.fecha > best.fecha)) best = x;
+  return best;
+};
+const utmDelMes = (serie: Array<{ fecha: string; valor: number }>, ym: string) => {
+  const x = serie.find((v) => v.fecha.slice(0, 7) === ym);
+  return x ? { fecha: x.fecha, valor: Math.round(x.valor) } : null;
+};
+
+/* Actualiza config/indicadores con la UF y UTM publicadas. Guarda en silencio los valores
+   del mes en curso (la UF cambia día a día) y devuelve avisos solo cuando aparece la UTM
+   de un mes nuevo o queda guardada la UF final del mes anterior. */
+async function actualizarIndicadores(iso: string): Promise<{ cambios: string[]; uf: number | null; utm: number | null }> {
+  const ym = iso.slice(0, 7), prev = prevYm(ym);
+  const anio = ym.slice(0, 4), anioPrev = prev.slice(0, 4);
+  const [ufSerie, utmSerie, ufSeriePrev] = await Promise.all([
+    traerIndicador('uf', anio).catch(() => [] as any[]),
+    traerIndicador('utm', anio).catch(() => [] as any[]),
+    anioPrev === anio ? Promise.resolve(null) : traerIndicador('uf', anioPrev).catch(() => [] as any[]),
+  ]);
+  const ufCur = ufDelMes(ufSerie, ym), utmCur = utmDelMes(utmSerie, ym);
+  let ufPrev = ufDelMes(ufSerie, prev);
+  if (!ufPrev && ufSeriePrev) ufPrev = ufDelMes(ufSeriePrev, prev);
+  const cfg = (await docDe('config/indicadores')) || { utm: {} };
+  cfg.uf = cfg.uf || {}; cfg.utm = cfg.utm || {}; cfg.auto = cfg.auto || {}; const avisados: string[] = Array.isArray(cfg.auto.avisados) ? cfg.auto.avisados : [];
+  const cambios: string[] = []; let tocado = false;
+  if (utmCur && cfg.utm[ym] !== utmCur.valor) { const antes = cfg.utm[ym]; cfg.utm[ym] = utmCur.valor; tocado = true;
+    const clave = 'utm-' + ym; if (!avisados.includes(clave)) { cambios.push(`UTM de ${campoTxt(ym)} publicada: $${utmCur.valor.toLocaleString('es-CL')}${antes ? ` (antes $${Number(antes).toLocaleString('es-CL')})` : ''}`); avisados.push(clave); } }
+  if (ufCur && cfg.uf[ym] !== ufCur.valor) { cfg.uf[ym] = ufCur.valor; tocado = true; }
+  if (ufPrev) { const antesPrev = cfg.uf[prev]; if (Math.abs((+antesPrev || 0) - ufPrev.valor) > 0.001) { cfg.uf[prev] = ufPrev.valor; tocado = true; }
+    const clave = 'uf-final-' + prev; if (!avisados.includes(clave)) { cambios.push(`UF de ${campoTxt(prev)} quedó en $${Number(cfg.uf[prev] || ufPrev.valor).toLocaleString('es-CL')}`); avisados.push(clave); } }
+  if (tocado || cambios.length) { cfg.auto = { ...(cfg.auto || {}), ultimaFecha: new Date().toISOString(), avisados: avisados.slice(-30) }; await guardarDoc('config/indicadores', 'config', cfg); }
+  return { cambios, uf: ufCur ? ufCur.valor : (cfg.uf[ym] ?? null), utm: utmCur ? utmCur.valor : (cfg.utm[ym] ?? null) };
+}
+
 /* ---- Fechas ---- */
 
 const prevYm = (ym: string) => {
@@ -156,6 +208,13 @@ async function alertasDeEmpresa(id: string, data: any, ym: string, iso: string):
   if (activos && !liqs.length) out.push({ nivel: 'media', texto: `Remuneraciones del mes sin calcular (${activos} trabajador(es))` });
   if (liqs.length && !remuCentralizada) out.push({ nivel: 'media', texto: 'Remuneraciones calculadas sin centralizar (falta el comprobante del mes)' });
 
+  // Asientos recurrentes o depreciación propuestos pendientes de confirmar
+  try {
+    const rec = await docDe(`empresas/${id}/recurrentes/${ym}`);
+    const nRec = Array.isArray(rec?.items) ? rec.items.length : 0;
+    if (nRec) out.push({ nivel: 'media', texto: `${nRec} asiento(s) por confirmar (recurrentes o depreciación)` });
+  } catch { /* si falla, no bloquea el resumen */ }
+
   return out;
 }
 
@@ -189,7 +248,7 @@ async function revisarCartera(iso: string) {
 
 /* ---- Correo ---- */
 
-function htmlResumen(iso: string, r: Awaited<ReturnType<typeof revisarCartera>>): string {
+function htmlResumen(iso: string, r: Awaited<ReturnType<typeof revisarCartera>>, ind?: any): string {
   const bloques = r.filas.map((f) => {
     const items = f.alertas.map((a) =>
       `<li style="margin:4px 0;color:${a.nivel === 'alta' ? '#b0352b' : '#9a6200'}">${esc(a.texto)}</li>`).join('');
@@ -202,6 +261,8 @@ function htmlResumen(iso: string, r: Awaited<ReturnType<typeof revisarCartera>>)
     : `<p style="margin:12px 0 0;font-size:14px;color:#2c7a4d">Sin alertas: todas las empresas están al día.</p>`;
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2937;line-height:1.5;max-width:640px">
 <p>Resumen de la cartera al <b>${esc(iso)}</b>.</p>
+${ind && (ind.uf || ind.utm) ? `<p style="margin:8px 0 0;font-size:13px;color:#5a6b62">Indicadores del mes: ${ind.uf ? `UF $${Number(ind.uf).toLocaleString('es-CL')}` : ''}${ind.uf && ind.utm ? ' · ' : ''}${ind.utm ? `UTM $${Number(ind.utm).toLocaleString('es-CL')}` : ''}</p>` : ''}
+${ind && ind.cambios && ind.cambios.length ? `<ul style="margin:6px 0 0;padding-left:20px;font-size:13px;color:#1d5870">${ind.cambios.map((c: string) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
 <p style="margin:12px 0 0">Esto es lo que necesita atención:</p>
 ${cuerpo}
 <p style="margin:18px 0 0;font-size:12px;color:#5a6b62">Generado automáticamente por Partida Doble al revisar ${r.revisadas} empresa(s). Entra a la app para resolverlo. Si no hay nada pendiente, este correo no se envía.</p>
@@ -245,21 +306,29 @@ Deno.serve(async (req) => {
 
     const fechaForzada = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.fecha || '')) ? String(body.fecha) : '';
     const iso = fechaForzada || hoyChile();
+    let ind: any = { cambios: [], uf: null, utm: null };
+    try {
+      const ic = await docDe('config/indicadores');
+      if (ic?.auto?.ultimaFecha?.slice(0, 10) !== iso) ind = await actualizarIndicadores(iso);
+      else { const ym = iso.slice(0, 7); ind = { cambios: [], uf: ic?.uf?.[ym] ?? null, utm: ic?.utm?.[ym] ?? null }; }
+    } catch { /* el resumen sigue aunque falle mindicador */ }
     const cfg = (await docDe('config/resumen-cartera')) || {};
-    if (!cfg.activo || !emailOk(cfg.email)) return json({ ok: true, estado: 'inactivo' });
-    if (cfg.ultimoIntento === iso) return json({ ok: true, estado: 'ya_intentado', fecha: iso });
+    if (!cfg.activo || !emailOk(cfg.email)) return json({ ok: true, estado: 'inactivo', indicadores: ind.cambios || [] });
+    if (cfg.ultimoIntento === iso) return json({ ok: true, estado: 'ya_intentado', fecha: iso, indicadores: ind.cambios || [] });
     try {
       const r = await revisarCartera(iso);
-      if (r.conAlertas > 0) {
-        const m = await enviarBrevo(String(cfg.email).trim().toLowerCase(), `Resumen de cartera ${iso} · ${r.conAlertas} empresa(s) con pendientes`, htmlResumen(iso, r));
+      const hayCambios = r.conAlertas > 0 || (ind.cambios && ind.cambios.length > 0);
+      if (hayCambios) {
+        const asunto = r.conAlertas > 0 ? `Resumen de cartera ${iso} · ${r.conAlertas} empresa(s) con pendientes` : `Indicadores actualizados ${iso}`;
+        const m = await enviarBrevo(String(cfg.email).trim().toLowerCase(), asunto, htmlResumen(iso, r, ind));
         if (!m.ok) throw new Error('Brevo rechazó el envío (' + (m.error || 'sin detalle') + ').');
       }
       await actualizarConfig({
-        ...cfg, ultimoIntento: iso, ultimoEstado: r.conAlertas > 0 ? 'enviado' : 'sin_alertas', ultimoError: '',
-        ...(r.conAlertas > 0 ? { ultimoEnvio: iso } : {}),
-        empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas,
+        ...cfg, ultimoIntento: iso, ultimoEstado: hayCambios ? 'enviado' : 'sin_alertas', ultimoError: '',
+        ...(hayCambios ? { ultimoEnvio: iso } : {}),
+        empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, indicadores: ind.cambios || [],
       });
-      return json({ ok: true, fecha: iso, empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, enviado: r.conAlertas > 0 });
+      return json({ ok: true, fecha: iso, empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, enviado: hayCambios, indicadores: ind.cambios || [] });
     } catch (e) {
       const msg = (e as any)?.message || 'Error al preparar el resumen.';
       try { await actualizarConfig({ ...cfg, ultimoIntento: iso, ultimoEstado: 'error', ultimoError: String(msg).slice(0, 300) }); } catch { /* no enmascarar */ }
@@ -274,9 +343,11 @@ Deno.serve(async (req) => {
     if (!emailOk(cfg.email)) return json({ ok: false, mensaje: 'Primero guarda y activa el correo del resumen.' });
     const iso = hoyChile();
     const r = await revisarCartera(iso);
-    const m = await enviarBrevo(String(cfg.email).trim().toLowerCase(), `Resumen de cartera ${iso} · prueba · ${r.conAlertas} empresa(s) con pendientes`, htmlResumen(iso, r));
+    let ind: any = { cambios: [], uf: null, utm: null };
+    try { ind = await actualizarIndicadores(iso); } catch { /* sigue sin indicadores */ }
+    const m = await enviarBrevo(String(cfg.email).trim().toLowerCase(), `Resumen de cartera ${iso} · prueba · ${r.conAlertas} empresa(s) con pendientes`, htmlResumen(iso, r, ind));
     if (!m.ok) return json({ ok: false, mensaje: 'Brevo rechazó el envío.' });
-    return json({ ok: true, para: String(cfg.email).trim().toLowerCase(), empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas });
+    return json({ ok: true, para: String(cfg.email).trim().toLowerCase(), empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, indicadores: ind.cambios || [] });
   }
 
   return json({ ok: false, mensaje: 'Acción no reconocida.' });

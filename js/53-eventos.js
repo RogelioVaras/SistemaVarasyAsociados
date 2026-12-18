@@ -43,6 +43,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.dataset.fx){const k=t.dataset.fk;fxDe(k)[t.dataset.fx]=t.value;fxPintar(k);return}
  if(t.dataset.file==='backup'){const file=t.files&&t.files[0];if(!file)return;const fr=new FileReader();fr.onload=()=>{restaurar(String(fr.result)).catch(()=>{}).then(render)};fr.readAsText(file,'UTF-8');t.value='';return}
  if(t.dataset.file){const k=t.dataset.file;const file=t.files&&t.files[0];if(!file)return;const rd=enc=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=()=>r('');fr.readAsText(file,enc)});let txt=await rd('UTF-8');if(txt.includes('\uFFFD'))txt=await rd('ISO-8859-1');S.imp[k]=txt;render();toast(`Archivo cargado: ${parseCSV(txt).length} filas`);return}
+ if(t.dataset&&t.dataset.f==='pl.id'){render();return}
  const s=t.dataset.save;if(!s)return;
  try{
  if(s==='clave'){await saveEmp({claves:{...claves(),[t.dataset.key]:t.value}});toast('Cuenta actualizada')}
