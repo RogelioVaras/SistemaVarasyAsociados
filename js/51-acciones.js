@@ -342,25 +342,31 @@ const A={
   await putE(`rcvsii/${ym}`,{...prev,ym,compras:prev.compras||r.compras||[],ventas:prev.ventas||r.ventas||[],remAnt:tieneRem?Math.round(+f29.remanenteAnt||0):(prev.remAnt??null),remFuente:tieneRem?'SII · F29 propuesta del período':(prev.remFuente||'Sin remanente en el F29'),f29,actualizado:r.actualizado||new Date().toISOString()});
   const n=(f29.codigos||[]).length;toast(n?`F29 del SII cargado: ${n} código(s) del período ${ym}`:`F29 del SII cargado, sin códigos informados para ${ym}`)},
  'f29-asiento':async()=>{const ym=ymSel();const f29=((S.rcvsii||{})[ym]||{}).f29||{};const cods=Array.isArray(f29.codigos)?f29.codigos:[];
-  if(!cods.length){toast('Primero trae el F29 del SII del período con el botón Traer F29 del SII.','err');return}
   if(asientos().some(a=>a.origen&&a.origen.kind==='f29'&&a.origen.ym===ym)){toast('Ya existe el asiento F29 de este período.','err');return}
   const val=cod=>{const c=cods.find(x=>String(x.codigo)===cod);return c&&c.valor!==null&&c.valor!==undefined&&c.valor!==''?Math.round(+c.valor||0):null};
-  const deb=val('538')||0,credTot=val('537')||0;
-  const remAnt=val('504')||0,remSig=val('77')||0,ppm=val('62')||0,iu=val('48')||0,ret=val('151')||0,total=val('91');
-  const ivaDet=val('89')!=null?val('89'):Math.max(0,deb-credTot);
-  if(!deb&&!credTot&&!remAnt&&!remSig&&!ivaDet&&!ppm){toast('El F29 del SII de este período no trae IVA, remanente ni PPM que contabilizar (los códigos 538, 537, 77, 89 y 62 vienen en cero o no informados).','err');return}
+  /* El SII informa el detalle (142, 519/520, 563...) pero no siempre los totales ni la determinación:
+     si no vienen los códigos 538, 537, 504, 77, 89 o 62, se toman los montos del F29 de la app. */
+  const x=ivaMes(ym);
+  const desdeSII=['538','537','504','77','89','62'].some(c=>val(c)!=null);
+  const deb=val('538')!=null?val('538'):x.debito,credTot=val('537')!=null?val('537'):x.credito+x.remAnt;
+  const remAnt=val('504')!=null?val('504'):x.remAnt,remSig=val('77')!=null?val('77'):x.remSig;
+  const ppm=val('62')!=null?val('62'):x.ppm,iu=val('48')||0,ret=val('151')||0,total=val('91');
+  const ivaDet=val('89')!=null?val('89'):(val('538')!=null||val('537')!=null?Math.max(0,deb-credTot):x.ivaPagar);
+  if(!deb&&!credTot&&!remAnt&&!remSig&&!ivaDet&&!ppm){toast('En este período no hay IVA, remanente ni PPM que contabilizar: ni el F29 del SII ni los libros de la empresa traen montos.','err');return}
   const credPer=Math.max(0,credTot-remAnt);const k=claves();let pc=plan();
   const ctaNom=(re,def)=>{const c=pc.find(x=>re.test(x.nombre||''));return c?c.codigo:def};
-  const ctaRem=ctaNom(/^Remanente cr[eé]dito fiscal/i,'1104003'),ctaPpm=ctaNom(/^PPM$/i,'1104002'),ctaPpmPag=ctaNom(/^PPM por pagar/i,'2102004');
-  let ctaIvaPag=ctaNom(/^IVA por pagar/i,'');let nueva='';
-  if(ivaDet>0&&!ctaIvaPag){let n=2102006;while(pc.some(c=>c.codigo===String(n)))n++;ctaIvaPag=String(n);pc=[...pc,{codigo:ctaIvaPag,nombre:'IVA por pagar F29',grupo:'PC'}];await saveEmp({plan:pc});nueva=ctaIvaPag}
+  const ctaRem=ctaNom(/^Remanente cr[eé]dito fiscal/i,'1104003'),ctaPpm=ctaNom(/^PPM$/i,'1104002');
+  let ctaF29=ctaNom(/^Formulario 29 por pagar/i,'');let nueva='',nuevaNom='';
+  if((ivaDet>0||ppm>0)&&!ctaF29){let n=2102007;while(pc.some(c=>c.codigo===String(n)))n++;ctaF29=String(n);pc=[...pc,{codigo:ctaF29,nombre:'Formulario 29 por pagar',grupo:'PC'}];await saveEmp({plan:pc});nueva=ctaF29;nuevaNom='Formulario 29 por pagar'}
+  let ctaIvaPag=ctaNom(/^IVA por pagar/i,'');
+  if(ivaDet>0&&!ctaIvaPag){let n=2102006;while(pc.some(c=>c.codigo===String(n)))n++;ctaIvaPag=String(n);pc=[...pc,{codigo:ctaIvaPag,nombre:'IVA por pagar F29',grupo:'PC'}];await saveEmp({plan:pc});nueva=ctaIvaPag;nuevaNom='IVA por pagar F29'}
   const L=[];const add=(cuenta,debe,haber)=>{debe=Math.round(debe||0);haber=Math.round(haber||0);if(!debe&&!haber)return;L.push({cuenta,debe,haber})};
   add(k.ivaDF||'2102001',deb,0);add(k.ivaCF||'1104001',0,credPer);add(ctaRem,0,remAnt);add(ctaIvaPag,0,ivaDet);add(ctaRem,remSig,0);
-  if(ppm){add(ctaPpm,ppm,0);add(ctaPpmPag,0,ppm)}
-  const sD=sum(L,l=>l.debe),sH=sum(L,l=>l.haber);if(Math.round(sD)!==Math.round(sH)){toast(`El F29 del SII no cuadra: débitos ${fmt(sD)} vs créditos ${fmt(sH)}. Revisa los códigos antes de generar el asiento.`,'err');return}
+  if(ppm){add(ctaPpm,ppm,0);add(ctaF29,0,ppm)}
+  const sD=sum(L,l=>l.debe),sH=sum(L,l=>l.haber);if(Math.round(sD)!==Math.round(sH)){toast(`El F29 no cuadra: débitos ${fmt(sD)} vs créditos ${fmt(sH)}. Revisa los códigos antes de generar el asiento.`,'err');return}
   const [yy,mm]=ym.split('-').map(Number);const fecha=`${ym}-${pad(new Date(yy,mm,0).getDate())}`;
-  const a={id:uid(),numero:nextNum(String(yy)),fecha,tipo:'Traspaso',glosa:`Declaración F29 ${ym} según SII`,lineas:L,origen:{kind:'f29',ym,deb,credTot,remAnt,remSig,ivaDet,ppm,iu,ret,total}};
-  await guardarAsiento(a,null);toast(`Asiento F29 N°${a.numero} generado${nueva?` · se creó la cuenta ${nueva} IVA por pagar F29`:''}`)},
+  const a={id:uid(),numero:nextNum(String(yy)),fecha,tipo:'Traspaso',glosa:`Declaración F29 ${ym}${desdeSII?' según SII':' según libros'}`,lineas:L,origen:{kind:'f29',ym,deb,credTot,remAnt,remSig,ivaDet,ppm,iu,ret,total,fuente:desdeSII?'SII':'libros'}};
+  await guardarAsiento(a,null);toast(`Asiento F29 N°${a.numero} generado${nueva?` · se creó la cuenta ${nueva} ${nuevaNom}`:''}`)},
  'uc-ajuste':async()=>{const ym=ymSel();const x=ivaMes(ym);const v=x.uc-x.ucRec;if(!v)return;const k=claves();const ex=asientos().find(a=>a.origen&&a.origen.kind==='ajusteUC'&&a.origen.ym===ym);
   const a={id:ex?ex.id:uid(),numero:ex?ex.numero:nextNum(String(S.anio)),fecha:rango()[1],tipo:'Ajuste',glosa:`Ajuste IVA uso común no recuperable ${perTxt()}`,lineas:[{cuenta:k.compras,debe:v,haber:0},{cuenta:k.ivaCF,debe:0,haber:v}],origen:{kind:'ajusteUC',ym}};
   await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);toast(`Asiento de ajuste N°${a.numero} ${ex?'actualizado':'creado'}`)},
