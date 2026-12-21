@@ -503,6 +503,201 @@ export async function traerDetalleVentasDeSii(
   return { ventas, docs, errores };
 }
 
+/* ---- Estado de la declaración F29 (Consulta Integral F29 del SII) ----
+   La Consulta Integral F29 (www4.sii.cl/sifmConsultaInternet) es una app GWT: se le habla con
+   su sobre GWT-RPC getFoliosConsulta, que devuelve el folio, el estado (Vigente, Anulada…), las
+   observaciones (SINOBS / CONOBS) y la fecha de presentación. El sobre lleva dos constantes que
+   cambian cuando el SII recompila la app (permutación y hash de la política de serialización):
+   si dejan de servir se leen de los archivos públicos de la app y se reintenta una vez.
+   Si GWT no responde, se usa la consulta SDI getDeclaracionConEstados de propuestaf29ui, que
+   informa si hay declaración vigente y su fecha (sin observaciones ni folio). */
+
+export interface F29EstadoSii {
+  declarado: boolean; estado: string; observaciones: string; folio: string; fecha: string; moneda: string;
+  fuente: string; periodo: string; consultado: string;
+}
+
+const F29_GWT_BASE = 'https://www4.sii.cl/sifmConsultaInternet';
+const F29_GWT_RUTA = 'svcConsulta';
+const F29_GWT_IFACE = 'cl.sii.sdi.diii.sifmConsulta.web.client.consulta.service.SvcConsulta';
+const GWT_ALFABETO = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789$_';
+
+export function gwtLong(n: number): string {
+  if (!Number.isFinite(n) || n < 0) throw new Error('gwtLong: entero inválido.');
+  if (n === 0) return 'A';
+  let s = '', v = Math.floor(n);
+  while (v > 0) { s = GWT_ALFABETO[v % 64] + s; v = Math.floor(v / 64); }
+  return s;
+}
+export function gwtLongLeer(s: string): number {
+  let v = 0;
+  for (const ch of s) {
+    const i = GWT_ALFABETO.indexOf(ch);
+    if (i < 0) throw new Error('Long GWT inválido.');
+    v = v * 64 + i;
+  }
+  return v;
+}
+export function sobreFoliosF29(rutCuerpo: string, periodo: number, hash: string): string {
+  const rut = String(Number(rutCuerpo));
+  return `7|0|21|${F29_GWT_BASE}/|${hash}|${F29_GWT_IFACE}|getFoliosConsulta|`
+    + 'java.lang.String/2004016611|J|cl.sii.sdi.sifm.commons.to.parser.LogAuditoriaDTO/2405597199|'
+    + 'IVAEXP|29|DPS|Internet|106|DIFM2008_SIFM|203|2|10.20.111.207|3600|'
+    + 'java.lang.Integer/3438268394|C||java.util.HashMap/1797211028|'
+    + '1|2|3|4|7|5|5|6|6|5|5|7|8|9|'
+    + gwtLong(periodo) + '|' + gwtLong(Number(rutCuerpo)) + '|'
+    + '10|11|7|12|13|14|15|15|16|17|18|' + rut + '|18|' + rut + '|19|20|21|0|';
+}
+/* Respuesta GWT //OK[...]: devuelve el stream de valores (índices resueltos a la tabla de strings). */
+export function leerGwt(cuerpo: string): (number | string)[] {
+  const t = cuerpo.trim();
+  if (t.startsWith('//EX')) throw new Error('GWT: ' + t.slice(0, 200));
+  if (!t.startsWith('//OK')) throw new Error('GWT no respondió //OK: ' + t.slice(0, 150));
+  const arr = t.slice(4).trim().replace(/^\[/, '').replace(/\]$/, '');
+  const iT = arr.indexOf('['), jT = arr.lastIndexOf(']');
+  if (iT < 0 || jT < iT) throw new Error('GWT: respuesta sin tabla de strings.');
+  const tabla = JSON.parse(arr.slice(iT, jT + 1)) as string[];
+  const antes = arr.slice(0, iT).replace(/,\s*$/, '');
+  const toks = antes ? antes.split(',').map((x) => x.trim()).filter(Boolean) : [];
+  return toks.map((tok) => {
+    if (tok.startsWith("'") && tok.endsWith("'")) return gwtLongLeer(tok.slice(1, -1));
+    const n = Number(tok);
+    if (!Number.isInteger(n)) return tok;
+    if (n >= 1 && n <= tabla.length) return tabla[n - 1];
+    return n;
+  });
+}
+async function gwtConstantesF29(jar: Jar): Promise<{ permutacion: string; hash: string } | null> {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  try {
+    const p1 = await pedir(jar, `${F29_GWT_BASE}/sifmConsulta.nocache.js`, { headers: { accept: '*/*' } });
+    const nocache = await p1.res.text();
+    const perms = [...new Set(nocache.match(/(?<![0-9A-Fa-f])[0-9A-F]{32}(?![0-9A-Fa-f])/g) || [])];
+    for (const perm of perms.slice(0, 8)) {
+      for (const ext of ['cache.js', 'cache.html']) {
+        try {
+          const rb = await pedir(jar, `${F29_GWT_BASE}/${perm}.${ext}`, { headers: { accept: '*/*' } });
+          const bundle = await rb.res.text();
+          if (!bundle || bundle.length < 500) continue;
+          const refs = [`'${F29_GWT_RUTA}'`, `"${F29_GWT_RUTA}"`];
+          for (const m of bundle.matchAll(new RegExp(`([A-Za-z_$][\\w$]*)=['"]${F29_GWT_RUTA}['"]`, 'g'))) refs.push(esc(m[1]));
+          for (const ref of refs) {
+            const mm = bundle.match(new RegExp(`(?<![\\w$])${ref}\\s*,\\s*['"]([0-9A-F]{32})['"]`));
+            if (mm) return { permutacion: perm, hash: mm[1] };
+          }
+        } catch { /* siguiente permutación */ }
+      }
+    }
+  } catch { /* app no disponible */ }
+  return null;
+}
+async function f29EstadoPorGwt(jar: Jar, rutCuerpo: string, periodo: number): Promise<(number | string)[]> {
+  let c = { permutacion: '2B652D623FCB54033FB7DD3635124407', hash: 'EAC02ECE1F11D7A35EBE0540E19D4C61' };
+  const enviar = async (k: { permutacion: string; hash: string }) => {
+    const r = await pedir(jar, `${F29_GWT_BASE}/${F29_GWT_RUTA}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'text/x-gwt-rpc; charset=utf-8',
+        'x-gwt-permutation': k.permutacion,
+        'x-gwt-module-base': `${F29_GWT_BASE}/`,
+        origin: 'https://www4.sii.cl',
+        referer: `${F29_GWT_BASE}/index.html?dest=cifxx&form=29`,
+        accept: '*/*',
+      },
+      body: sobreFoliosF29(rutCuerpo, periodo, k.hash),
+    });
+    return await r.res.text();
+  };
+  const texto = await enviar(c);
+  try { return leerGwt(texto); }
+  catch (e) {
+    const msg = String((e as Error)?.message || '') + ' ' + texto.slice(0, 300);
+    if (!/IncompatibleRemoteServiceException/i.test(msg)) throw e;
+    const nuevas = await gwtConstantesF29(jar);
+    if (!nuevas) throw e;
+    c = nuevas;
+    return leerGwt(await enviar(c));
+  }
+}
+export function extraerEstadoF29(stream: (number | string)[]) {
+  const iFolios: number[] = [];
+  stream.forEach((v, i) => { if (typeof v === 'number' && v >= 1_000_000_000 && v <= 9_999_999_999) iFolios.push(i); });
+  const base = { declarado: false, estado: '', observaciones: '', folio: '', fecha: '', moneda: '' };
+  if (!iFolios.length) return base;
+  const folio = stream[iFolios[0]] as number;
+  const buscar = (re: RegExp) => stream.find((v): v is string => typeof v === 'string' && re.test(v)) || '';
+  return {
+    declarado: true,
+    estado: buscar(/^(Vigente|Anulada|Reemplazada|No Vigente)$/i),
+    observaciones: buscar(/^(SINOBS|CONOBS|OBS)/),
+    folio: String(folio),
+    fecha: buscar(/^\d{2}\/\d{2}\/\d{4}$/),
+    moneda: buscar(/^(CLP|USD)$/),
+  };
+}
+async function f29EstadoPorRest(jar: Jar, ep: { cuerpo: string; dv: string }, periodo: string) {
+  const env = await sdiPost(
+    jar,
+    '/propuestaf29ui/services/data/facadeAdapterService/getDeclaracionConEstados',
+    'cl.sii.sdi.lob.iva.propuestaf29.data.api.interfaces.FacadeAdapterService/getDeclaracionConEstados',
+    { rut: ep.cuerpo, dv: ep.dv, formId: '2', mes: periodo.slice(4, 6), anno: periodo.slice(0, 4) },
+    'https://www4.sii.cl/propuestaf29ui/',
+  );
+  const errs = Array.isArray(env?.errors) ? (env.errors as Json[]).filter(esObj) : [];
+  if (errs.length) throw new SiiError(txt(errs[0]?.descripcion) || 'El SII rechazó la consulta del estado del F29.', 'SII');
+  const filas = (Array.isArray(env?.data) ? (env.data as unknown[]) : []).filter(esObj);
+  const vig = filas.find((f) => /^\s*vigente\s*$/i.test(txt(f.estado)));
+  if (!vig) return { declarado: false, estado: '', observaciones: '', folio: '', fecha: '', moneda: '' };
+  const fm = txt(vig.declFechaCreacion).match(/\d{2}[\/-]\d{2}[\/-]\d{4}/);
+  return {
+    declarado: true,
+    estado: txt(vig.estado).trim(),
+    observaciones: '',
+    folio: txt(tomar(vig, ['folio', 'declFolio', 'numFolio'])).trim(),
+    fecha: fm ? fm[0].replace(/-/g, '/') : '',
+    moneda: txt(vig.moneda).trim(),
+  };
+}
+
+/* Consulta el estado del F29 de un período AAAA-MM en el portal del SII. */
+export async function traerEstadoF29DeSii(
+  empresaRut: string,
+  cred: { rut_usuario: string; clave_cif: string },
+  empresaId: string,
+  periodo: string,
+): Promise<F29EstadoSii> {
+  const ep = rutPartes(empresaRut);
+  if (!ep) throw new SiiError('El RUT de la empresa no es válido.', 'DATOS');
+  const up = rutPartes(cred.rut_usuario);
+  if (!up) throw new SiiError('El RUT guardado del usuario SII no es válido: vuelve a guardar las credenciales.', 'DATOS');
+  let clave = '';
+  try { clave = await descifrar(cred.clave_cif, empresaId); }
+  catch { throw new SiiError('No se pudo leer la credencial guardada del SII: vuelve a escribir la Clave Tributaria en Administración → Empresas → Editar.', 'DATOS'); }
+  const jar: Jar = new Map();
+  await siiLogin(jar, up, clave);
+  try {
+    const ptrib = periodo.replace('-', '');
+    let r: { declarado: boolean; estado: string; observaciones: string; folio: string; fecha: string; moneda: string } | null = null;
+    let fuente = '';
+    // La Consulta Integral es session-RUT: solo se intenta si la sesión es del mismo RUT de la empresa.
+    if (Number(up.cuerpo) === Number(ep.cuerpo)) {
+      try {
+        await demora(300);
+        r = extraerEstadoF29(await f29EstadoPorGwt(jar, ep.cuerpo, Number(ptrib)));
+        fuente = 'Consulta Integral F29';
+      } catch { r = null; }
+    }
+    if (!r) {
+      await demora(300);
+      r = await f29EstadoPorRest(jar, ep, ptrib);
+      fuente = 'Estado de la declaración F29';
+    }
+    return { ...r, fuente, periodo, consultado: new Date().toISOString() };
+  } finally {
+    try { await pedir(jar, 'https://zeusr.sii.cl/cgi_AUT2000/autTermino.cgi', { method: 'GET' }); } catch { /* ignora */ }
+  }
+}
+
 /* ---- Boletas de honorarios electrónicas recibidas (loa.sii.cl, CGI con mapas JS incrustados) ---- */
 
 export interface BheBoleta {

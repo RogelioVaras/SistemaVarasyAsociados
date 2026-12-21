@@ -18,7 +18,22 @@ function vResumen(){const e=emp();if(!e)return head('Resumen','')+noEmp();if(!re
  const pendBanco=movsTodos().filter(x=>!x.match&&enRango(x.fecha,R)).length;
  const pendLib=bancos().reduce((s,b)=>s+lineasBanco(b.codigo,h).filter(l=>!matched.has(l.k)).length,0);
  const ult=lista.slice(-8).reverse();
- return head(esc(e.razon),`${rutFmt(e.rut)} · ${esc(e.giro||'Sin giro registrado')} · ${esc(e.regimen||'')}${e.demo?' · <span class="pill chip-demo">Empresa de ejemplo</span>':''}`,`<a class="btn" href="#diario">Libro diario</a><a class="btn pri" href="#iva">IVA del mes</a>`)+
+ /* Estado del mes contra el SII: F29 del portal y cuadre de compras, ventas y honorarios. */
+ const ymR=S.mes?ymSel():'';
+ let hSiiMes='';
+ if(ymR){
+  const lc=librosSiiCuadre(ymR),fe=f29EstadoInfo(ymR),rs=S.f.resumenSii||{};
+  const pillL=d=>{const c=d.estado==='ok'?'ok':d.estado==='pend'?'warn':d.estado==='dif'?'bad':'';const t=d.estado==='ok'?'Cuadrado':d.estado==='pend'?`${d.pend} por registrar`:d.estado==='dif'?`Diferencia ${fmt(d.dif)}`:'Sin datos del SII';return `<span class="pill ${c}" style="font-size:13px;padding:3px 10px">${t}</span>`};
+  const subL=d=>d.estado==='sin'?'Aún no se han traído los datos del SII de este mes.':d.estado==='pend'?`${d.n} documento(s) en el SII · ${fmt(d.total)}`:d.estado==='dif'?`Total SII ${fmt(d.total)} · libro ${fmt(d.totalApp)}`:`${d.n} documento(s) · ${fmt(d.total)}`;
+  const tarj=(tit,p,det)=>`<div class="kpi"><span>${tit}</span><b style="font-size:15px">${p}</b><small>${esc(det)}</small></div>`;
+  hSiiMes=`<div class="sheet"><div class="sheet-h"><div><h2>Estado del F29 y cuadre con el SII · ${esc(perTxt())}</h2><span class="sub">Formulario 29 del portal del SII y libros de compras, ventas y honorarios del mes</span></div><div class="row"><button class="btn sm pri" data-act="resumen-sii" ${rs.msg?'disabled':''}>${rs.msg?'Consultando…':'Actualizar del SII'}</button></div></div><div class="sheet-b">`+
+   `<div class="kpis"><div class="kpi"><span>Formulario 29</span><b style="font-size:15px"><span class="pill ${fe.cls}" style="font-size:13px;padding:3px 10px">${esc(fe.txt)}</span></b><small>${esc(fe.det)}</small></div>`+
+   tarj('Libro de compras',pillL(lc.compras),subL(lc.compras))+tarj('Libro de ventas',pillL(lc.ventas),subL(lc.ventas))+tarj('Libro de honorarios',pillL(lc.honorarios),subL(lc.honorarios))+`</div>`+
+   `${rs.err?`<div class="note warn" style="margin:10px 0 0">${esc(rs.err)}</div>`:''}<p class="muted" style="font-size:12px;margin:10px 0 0">"Actualizar del SII" trae del portal las compras, ventas, honorarios y el estado del F29 del mes. Un libro está "Cuadrado" cuando todo lo que informa el SII está registrado en la empresa y los totales coinciden.</p></div></div>`;
+ }else{
+  hSiiMes=`<div class="sheet"><div class="sheet-b"><p class="muted" style="margin:0;font-size:12.5px">Elige un mes en la barra superior para ver el estado del F29 y el cuadre de los libros con el SII.</p></div></div>`;
+ }
+ return head(esc(e.razon),`${rutFmt(e.rut)} · ${esc(e.giro||'Sin giro registrado')} · ${esc(e.regimen||'')}${e.demo?' · <span class="pill chip-demo">Empresa de ejemplo</span>':''}`,`<a class="btn" href="#diario">Libro diario</a><a class="btn pri" href="#iva">IVA del mes</a>`)+hSiiMes+
  `<div class="kpis">
   <div class="kpi"><span>Ventas netas · ${esc(perTxt())}</span><b>${fmt(vent)}</b><small>Desde el libro de ventas</small></div>
   <div class="kpi"><span>Compras netas · ${esc(perTxt())}</span><b>${fmt(comp)}</b><small>Desde el libro de compras</small></div>

@@ -53,6 +53,43 @@ const honCruceKey=h=>`${String(h.numero??h.folio??'').trim().replace(/^0+(?=\d)/
 function honorariosSiiCruce(ym){const c=(S.rcvsii||{})['hon-'+ym]||{};
  const reg=new Set(honDe().map(h=>honCruceKey({numero:h.numero,rut:h.rut})));
  return (Array.isArray(c.boletas)?c.boletas:[]).map(b=>({...b,contabilizada:!b.anulada&&reg.has(honCruceKey({folio:b.folio,rut:b.rut}))}));}
+/* Cuadre del mes contra el SII: por libro (compras, ventas, honorarios) indica si todo lo que
+   informa el SII del mes está registrado en la empresa y si los totales coinciden. */
+function librosSiiCuadre(ym){
+ const C=S.rcvsii||{};const sgn=d=>+d.tipo===61?-1:1;const r={};
+ const tot=arr=>Math.round((arr||[]).reduce((s,d)=>s+sgn(d)*(+d.total||0),0));
+ const res=(pend,siiT,appT,n)=>pend?{estado:'pend',pend,n,total:siiT}:Math.abs(appT-siiT)>5?{estado:'dif',dif:Math.round(appT-siiT),n,total:siiT,totalApp:appT}:{estado:'ok',n,total:siiT};
+ const c=C[ym];
+ if(!c||!Array.isArray(c.compras))r.compras={estado:'sin'};
+ else{const filas=comprasSiiCruce(ym);r.compras=res(filas.filter(x=>!x.contabilizada).length,tot(filas),tot(docsDe('compras').filter(d=>String(d.fecha||'').slice(0,7)===ym)),filas.length);}
+ const v=C['ventas-'+ym];
+ if(!v||!Array.isArray(v.docs))r.ventas={estado:'sin'};
+ else{const filas=ventasSiiCruce(ym);r.ventas=res(filas.filter(x=>!x.contabilizada).length,tot(filas),tot(docsDe('ventas').filter(d=>String(d.fecha||'').slice(0,7)===ym)),filas.length);}
+ const h=C['hon-'+ym];
+ if(!h||!Array.isArray(h.boletas))r.honorarios={estado:'sin'};
+ else{const filas=honorariosSiiCruce(ym).filter(x=>!x.anulada);const siiT=Math.round(filas.reduce((s,b)=>s+(+b.bruto||0),0));
+  const appT=Math.round(honDe().filter(x=>String(x.fecha||'').slice(0,7)===ym).reduce((s,x)=>s+(+x.bruto||0),0));
+  r.honorarios=res(filas.filter(x=>!x.contabilizada).length,siiT,appT,filas.length);}
+ return r;
+}
+/* Estado del F29 del mes según la última consulta al SII (guardada en rcvsii/<ym>.f29estado). */
+function f29EstadoInfo(ym){
+ const st=((S.rcvsii||{})[ym]||{}).f29estado;
+ if(!st)return {cls:'',txt:'Sin consultar',det:'Presiona Actualizar del SII para consultar el estado del F29.'};
+ const consultado=st.consultado?`Consultado el ${fd(String(st.consultado).slice(0,10))}`:'';
+ if(!st.declarado){
+  const [ya,mm]=String(ym).split('-').map(Number);
+  const vence=mm===12?`${ya+1}-01-20`:`${ya}-${pad(mm+1)}-20`;const vencido=hoy()>vence;
+  return {cls:vencido?'bad':'warn',txt:'Sin declarar',det:(vencido?`Vencía el ${fd(vence)}`:`Vence el ${fd(vence)}`)+(consultado?` · ${consultado}`:'')};
+ }
+ const obs=String(st.observaciones||'').toUpperCase();const est=String(st.estado||'').trim();
+ const p=[];if(st.folio)p.push('Folio '+st.folio);if(st.fecha)p.push('Presentado el '+st.fecha);if(st.moneda&&st.moneda!=='CLP')p.push(st.moneda);if(consultado)p.push(consultado);
+ let cls='ok',txt='Declarado';
+ if(est&&!/^vigente$/i.test(est)){cls='warn';txt='Declaración '+est.toLowerCase()}
+ else if(obs==='SINOBS')txt='Declarado sin observaciones';
+ else if(obs){cls='warn';txt='Declarado con observaciones'}
+ return {cls,txt,det:p.join(' · ')||'Declaración registrada en el SII'};
+}
 /* Lote del SII: arma los documentos a registrar desde las llaves tildadas en el listado
    (compra, venta u honorarios). No guarda nada; devuelve los documentos listos y el
    recuento de los que se omiten (período cerrado, datos incompletos, ya registrados). */

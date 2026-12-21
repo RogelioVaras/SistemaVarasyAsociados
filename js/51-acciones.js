@@ -343,6 +343,32 @@ const A={
   if(sum(a.lineas,l=>l.debe)!==sum(a.lineas,l=>l.haber)){toast('La centralización no cuadra; revisa las liquidaciones.','err');return}await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);toast(`Centralización N°${a.numero} ${ex?'actualizada':'creada'}`)},
  'regla-add':async t=>{const k=t.dataset.k;const f=S.f.regla||{};if(!rutOk(f.rut)){toast('El RUT no es válido.','err');return}if(!cm()[f.cuenta]){toast('Elige una cuenta.','err');return}await guardarRegla(k,f.rut,f.cuenta);S.f.regla={rut:'',cuenta:f.cuenta};toast('Regla guardada')},
  'reglas-aplicar':async t=>{const k=t.dataset.k;const R=rango();const list=docsDe(k).filter(d=>enRango(d.fecha,R)&&!bloq(d.fecha)&&!d.ivaAF&&!d.netoAF).filter(d=>{const r=reglaDe(k,d.rut);return r&&r!==d.cuenta}).map(d=>({...clone(d),cuenta:reglaDe(k,d.rut),_oldYm:d._ym}));if(!list.length)return;await guardarDocs(k,list);toast(`${list.length} documento(s) reclasificados con sus asientos`)},
+ /* Actualiza del SII todo lo que muestra el Resumen: compras (+F29 propuesta), ventas, honorarios y estado del F29. */
+ 'resumen-sii':async()=>{const e=emp();if(!e)return;
+  if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
+  if(!S.mes){toast('Elige un mes en la barra superior.','err');return}
+  if(!(e.sii&&e.sii.guardado)){toast('Primero guarda las credenciales del SII en Administración → Empresas → Editar.','err');return}
+  const ym=ymSel();const f=S.f.resumenSii={msg:'Consultando al SII…',err:''};render();
+  const fallos=[];
+  const llamar=async body=>{try{return await siiLlamar({...body,empresaId:e.id,periodo:ym})}catch(err){return {ok:false,mensaje:(err&&err.message)||'No se pudo consultar el SII.'}}};
+  const msgErr=r=>((r&&r.mensaje)||'sin respuesta');
+  let r=await llamar({accion:'rcv'});
+  if(r&&r.ok){const prev=(S.rcvsii||{})[ym]||{};const f29=r.f29||{};const tieneRem=f29.remanenteAnt!=null&&f29.remanenteAnt!=='';
+   await putE(`rcvsii/${ym}`,{...prev,ym,compras:r.compras||[],ventas:r.ventas||[],remAnt:tieneRem?Math.round(+f29.remanenteAnt||0):(prev.remAnt??null),remFuente:tieneRem?'SII · F29 propuesta del período':(prev.remFuente||'Sin remanente en el F29'),f29,actualizado:r.actualizado||new Date().toISOString()});}
+  else fallos.push('compras: '+msgErr(r));
+  r=await llamar({accion:'rcv-ventas'});
+  if(r&&r.ok){await putE(`rcvsii/ventas-${ym}`,{ym,tipo:'ventas',docs:r.docs||[],resumen:r.ventas||[],errores:r.errores||[],actualizado:r.actualizado||new Date().toISOString()});}
+  else fallos.push('ventas: '+msgErr(r));
+  r=await llamar({accion:'bhe-recibidas'});
+  if(r&&r.ok){await putE(`rcvsii/hon-${ym}`,{ym,tipo:'honorarios',boletas:r.boletas||[],totales:r.totales||{},total:r.total,actualizado:r.actualizado||new Date().toISOString()});}
+  else fallos.push('honorarios: '+msgErr(r));
+  r=await llamar({accion:'f29-estado'});
+  if(r&&r.ok){const prev=(S.rcvsii||{})[ym]||{};
+   await putE(`rcvsii/${ym}`,{...prev,ym,f29estado:{declarado:!!r.declarado,estado:r.estado||'',observaciones:r.observaciones||'',folio:r.folio||'',fecha:r.fecha||'',moneda:r.moneda||'',fuente:r.fuente||'',consultado:r.consultado||new Date().toISOString()}});}
+  else fallos.push('estado F29: '+msgErr(r));
+  S.f.resumenSii={msg:'',err:fallos.length?('No se pudo actualizar todo: '+fallos.join(' · ')):''};
+  toast(fallos.length?`Actualización parcial del SII: ${fallos.length} consulta(s) con error`:`Datos del SII de ${ym} actualizados`,fallos.length?'err':undefined);
+  render()},
  'f29-sii':async()=>{const e=emp();if(!e)return;if(S.ro){toast('Tu rol es Lector: no puedes consultar el SII.','err');return}
   if(!(e.sii&&e.sii.guardado)){toast('Primero guarda las credenciales del SII en Administración → Empresas → Editar.','err');return}
   const ym=ymSel();let r=null;try{r=await siiLlamar({accion:'rcv',empresaId:e.id,periodo:ym})}catch(err){toast((err&&err.message)||'No se pudo consultar el SII.','err');return}

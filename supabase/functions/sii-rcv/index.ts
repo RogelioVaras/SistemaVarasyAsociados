@@ -12,6 +12,7 @@ import {
   SiiError, rutPartes, usuarioDe, rolEn, leerEmpresa, leerCred, guardarCred, borrarCred,
   leerCredPdf, guardarCredPdf, borrarCredPdf,
   cifrar, urlBase, claveServicio, traerRcvDeSii, traerDetalleVentasDeSii, traerBheRecibidasDeSii, bajarPdfDeSii,
+  traerEstadoF29DeSii,
 } from '../_shared/sii.ts';
 
 const CORS = {
@@ -122,6 +123,25 @@ Deno.serve(async (req) => {
     } catch (e) {
       const codigo = e instanceof SiiError ? e.codigo : ((e as any)?.codigo || 'SII');
       return json({ ok: false, codigo, mensaje: (e as any)?.message || 'No se pudo consultar el SII.' });
+    }
+  }
+
+  /* Estado de la declaración F29 del período en el portal del SII (declarado, observaciones, folio). */
+  if (accion === 'f29-estado') {
+    if (rol !== 'dueno' && rol !== 'editor') return json({ ok: false, mensaje: 'Solo el dueño o un editor de la empresa puede consultar el SII.' });
+    const periodo = String(body?.periodo || '');
+    const inval = periodoInvalido(periodo);
+    if (inval) return json({ ok: false, mensaje: inval });
+    const cred = await leerCred(empresaId).catch(() => null);
+    if (!cred) return json({ ok: false, codigo: 'SIN_CREDENCIALES', mensaje: 'Primero guarda las credenciales del SII en Administración → Empresas → Editar.' });
+    const empresa = await leerEmpresa(empresaId);
+    if (!empresa) return json({ ok: false, mensaje: 'No se encontró la empresa.' });
+    try {
+      const r = await traerEstadoF29DeSii(empresa.rut, cred, empresaId, periodo);
+      return json({ ok: true, ...r });
+    } catch (e) {
+      const codigo = e instanceof SiiError ? e.codigo : ((e as any)?.codigo || 'SII');
+      return json({ ok: false, codigo, mensaje: (e as any)?.message || 'No se pudo consultar el estado del F29 en el SII.' });
     }
   }
 
