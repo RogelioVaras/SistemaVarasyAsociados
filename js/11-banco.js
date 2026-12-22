@@ -4,6 +4,37 @@ const bancos=()=>plan().filter(c=>c.banco);
 function bancoCta(){const b=bancos();if(!b.length)return null;if(!S.bancoCta||!b.some(x=>x.codigo===S.bancoCta))S.bancoCta=b[0].codigo;return S.bancoCta}
 const movsTodos=()=>Object.entries(S.banco).flatMap(([ym,v])=>((v&&v.movs)||[]).map(m=>({...m,_ym:ym})));
 function lineasBanco(cta,hasta){const out=[];for(const a of asientos()){if(a.fecha>hasta)break;(a.lineas||[]).forEach((l,i)=>{if(l.cuenta===cta)out.push({k:a.id+':'+i,fecha:a.fecha,numero:a.numero,glosa:a.glosa,monto:(+l.debe||0)-(+l.haber||0)})})}return out}
+/* Estado de conciliación por mes de un año para una cuenta de banco. Al cierre de cada mes cuenta
+   las partidas pendientes acumuladas: movimientos de la cartola sin registrar en el libro y
+   partidas del libro que no aparecen en la cartola. Un mes queda conciliado cuando no le queda
+   ninguna pendiente y el saldo de la cartola es igual al del mayor. Solo devuelve los meses con
+   algún dato (movimientos, partidas o saldo de cartola). */
+function bancoEstadoMeses(cta,anio){
+ const all=movsTodos().filter(m=>m.cuenta===cta);
+ const matched=new Set(all.filter(m=>m.match).map(m=>m.match));
+ const out=[];
+ for(let m=1;m<=12;m++){
+  const ym=anio+'-'+pad(m);
+  const hasta=ym+'-'+pad(new Date(Date.UTC(anio,m,0)).getUTCDate());
+  const movs=all.filter(x=>x._ym===ym).length;
+  const saldoRac=((S.banco[ym]||{}).saldos||{})[cta];
+  const haySaldo=saldoRac!==undefined&&saldoRac!==null&&saldoRac!=='';
+  const lin=lineasBanco(cta,hasta);
+  const linMes=lin.filter(l=>l.fecha.slice(0,7)===ym).length;
+  if(!movs&&!linMes&&!haySaldo)continue;
+  const pendLib=lin.filter(l=>!matched.has(l.k)).length;
+  const pendBan=all.filter(x=>!x.match&&x.fecha<=hasta).length;
+  const saldoLib=Math.round(sum(lin,l=>l.monto));
+  const saldoBan=haySaldo?Math.round(pn(saldoRac)):null;
+  let estado;
+  if(pendBan+pendLib>0)estado='pend';
+  else if(!haySaldo)estado='sinsaldo';
+  else if(saldoBan!==saldoLib)estado='dif';
+  else estado='ok';
+  out.push({ym,mes:m,movs,lin:linMes,pendBan,pendLib,pend:pendBan+pendLib,saldoLib,saldoBan,dif:saldoBan===null?null:saldoBan-saldoLib,estado});
+ }
+ return out;
+}
 async function putMovs(ym,fn){const o=clone(S.banco[ym]||{movs:[]});o.movs=o.movs||[];fn(o);await putE(`banco/${ym}`,o)}
 
 

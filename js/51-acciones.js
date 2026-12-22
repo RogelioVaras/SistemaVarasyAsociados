@@ -540,6 +540,8 @@ const A={
  'cont-doc-sel':t=>{const id=t.dataset.id;const a=Array.isArray(S.sel.docs)?S.sel.docs.slice():[];const i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);S.sel.docs=a},
  'mov-sel-clear':()=>{S.sel.movs=[];S.sel.mov=null},
  'lin-sel':t=>{S.sel.lin=S.sel.lin===t.dataset.id?null:t.dataset.id},
+ /* Abre el mes elegido en la planilla de meses conciliados de la cuenta de banco. */
+ 'banco-mes':t=>{const ym=String(t.dataset.ym||'');if(!/^\d{4}-\d{2}$/.test(ym))return;S.anio=+ym.slice(0,4);S.mes=+ym.slice(5,7);lsSet('pd.anio',String(S.anio));lsSet('pd.mes',String(S.mes));S.sel={mov:null,movs:[],lin:null,docs:[]}},
  'conc':async()=>{const ids=Array.isArray(S.sel.movs)?S.sel.movs:[],k=S.sel.lin;const movs=ids.map(id=>movsTodos().find(x=>x.id===id)).filter(m=>m&&!m.match);
   if(!movs.length||!k){toast('Elige al menos un movimiento del banco y una partida del libro.','err');return}
   const cta=movs[0].cuenta;if(movs.some(m=>m.cuenta!==cta)){toast('Los movimientos seleccionados deben ser de la misma cuenta bancaria.','err');return}

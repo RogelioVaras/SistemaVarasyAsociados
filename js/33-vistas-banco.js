@@ -30,7 +30,7 @@ function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+n
  ${pendBan.map(m=>`<tr class="click${movsSel.includes(m.id)?' picked':''}" data-act="mov-sel" data-id="${m.id}"><td class="c">${fd(m.fecha)}</td><td>${esc(m.desc)}</td><td class="n">${fmt(m.monto)}</td><td>${confirmBtn('delMov:'+m.id,'Eliminar')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Sin pendientes.</td></tr>'}
  </tbody></table></div>
  ${movsSel.length?`<div class="note" style="margin-top:10px"><b>Seleccionado en banco:</b> ${movsSel.length} movimiento(s) que suman ${fmt(sumSel)}${lSel?` · libro: ${fmt(lSel.monto)} ${sumaOk?'<span class="pill ok">Calza</span>':'<span class="pill warn">No calza</span>'}`:' · elige la partida del libro'} <button class="btn sm ghost" data-act="mov-sel-clear">Limpiar</button></div>`:''}
- ${mSel&&(()=>{const sugs=cobranzasSugeridas(mSel);return sugs.length?`<div class="note" style="margin-top:10px"><b>Cobranza sugerida</b> · este depósito calza con:<div class="row" style="margin-top:6px;flex-wrap:wrap">${sugs.map(d=>`<button class="btn sm pri" data-act="conc-cobrar" data-id="${mSel.id}" data-doc="${d.id}">Cobrar ${CORTO[d.tipo]||d.tipo} N°${d.folio} · ${esc(d.razon||'')} · ${fmt(d.total)}</button>`).join('')}</div></div>`:''})()}
+ ${mSel?(()=>{const sugs=cobranzasSugeridas(mSel);return sugs.length?`<div class="note" style="margin-top:10px"><b>Cobranza sugerida</b> · este depósito calza con:<div class="row" style="margin-top:6px;flex-wrap:wrap">${sugs.map(d=>`<button class="btn sm pri" data-act="conc-cobrar" data-id="${mSel.id}" data-doc="${d.id}">Cobrar ${CORTO[d.tipo]||d.tipo} N°${d.folio} · ${esc(d.razon||'')} · ${fmt(d.total)}</button>`).join('')}</div></div>`:''})():''}
  ${mSel?(()=>{const contCta=(S.f.cont||{}).cuenta||(reglaBancoDe(mSel.desc)||{}).cuenta||'';const k=claves();const esCli=contCta===k.clientes,esProv=contCta===k.proveedores;const monto=Math.abs(Math.round(+mSel.monto||0));
   const pend=esCli?facturasDe('ventas',h).filter(d=>d.pend>0&&d.centralizada):esProv?facturasDe('compras',h).filter(d=>d.pend>0&&d.centralizada):[];
   const selD=(S.sel.docs||[]).filter(id=>pend.some(d=>d.id===id));const sumD=sum(selD.map(id=>pend.find(d=>d.id===id)),d=>d.pend);
@@ -53,7 +53,22 @@ function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+n
  <tr class="tot"><td>Diferencia</td><td class="n">${fmt(dif)}</td></tr></tbody></table></div></div>
  <div class="sheet"><div class="sheet-h"><h2>Conciliados en el mes</h2><span class="sub">${conc.length}</span></div><div class="scroll"><table><thead><tr><th>Fecha</th><th>Banco</th><th>Asiento</th><th class="n">Monto</th><th></th></tr></thead><tbody>
  ${conc.map(m=>{const l=linMap[m.match];return `<tr><td class="c">${fd(m.fecha)}</td><td>${esc(m.desc)}</td><td>${l?`N°${l.numero} ${esc(l.glosa)}`:'<span class="pill warn">Asiento eliminado</span>'}</td><td class="n">${fmt(m.monto)}</td><td><button class="btn sm" data-act="desconc" data-id="${m.id}">Deshacer</button></td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Aún no hay partidas conciliadas.</td></tr>'}
- </tbody></table></div></div></div>`}
+ </tbody></table></div></div></div>`+vBancoMeses(cta)}
+
+/* Meses del año con su estado de conciliación para la cuenta de banco elegida. Tocar un mes
+   lo deja abierto arriba (mismo efecto que elegirlo en la barra superior). */
+function vBancoMeses(cta){
+ const lista=bancoEstadoMeses(cta,S.anio);const ymAct=ymSel();
+ const est=x=>x.estado==='ok'?'<span class="pill ok">Conciliado</span>'
+  :x.estado==='pend'?`<span class="pill warn">${x.pend} pendiente${x.pend===1?'':'s'}</span>`
+  :x.estado==='sinsaldo'?'<span class="pill">Sin saldo en cartola</span>'
+  :'<span class="pill warn">Saldo distinto al libro</span>';
+ return `<div class="sheet"><div class="sheet-h"><div><h2>Meses del año ${S.anio} · ${esc(ctaTxt(cta))}</h2><span class="sub">Conciliado = sin partidas pendientes del banco ni del libro, y saldo de cartola igual al del mayor. Los pendientes son acumulados al cierre de cada mes.</span></div></div>
+ ${lista.length?`<div class="scroll"><table><thead><tr><th>Mes</th><th class="n">Cartola</th><th class="n">Libro</th><th class="n">Pend. banco</th><th class="n">Pend. libro</th><th class="n">Diferencia</th><th>Estado</th><th></th></tr></thead><tbody>
+ ${lista.map(x=>`<tr class="click${x.ym===ymAct?' picked':''}" data-act="banco-mes" data-ym="${x.ym}"><td><b>${MESES[x.mes-1]}</b></td><td class="n">${x.movs}</td><td class="n">${x.lin}</td><td class="n">${x.pendBan||''}</td><td class="n">${x.pendLib||''}</td><td class="n">${x.dif===null?'—':x.dif===0?'0':fmt(x.dif)}</td><td>${est(x)}</td><td>${x.ym===ymAct?'<span class="muted">Mes abierto</span>':`<button class="btn sm" data-act="banco-mes" data-ym="${x.ym}">Ver</button>`}</td></tr>`).join('')}
+ </tbody></table></div>`:`<div class="sheet-b"><p class="muted" style="margin:0">No hay movimientos de cartola ni partidas del banco en ${S.anio}.</p></div>`}
+ </div>`;
+}
 
 /* Panel de importación de cartolas (Excel .xlsx, CSV/TXT y PDF) con vista previa y casillas. */
 function vCartolaPanel(){const cr=S.f.cartola;
