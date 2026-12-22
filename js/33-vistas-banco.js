@@ -53,19 +53,35 @@ function vBanco(){const e=emp();if(!e)return head('Conciliación bancaria','')+n
  <tr class="tot"><td>Diferencia</td><td class="n">${fmt(dif)}</td></tr></tbody></table></div></div>
  <div class="sheet"><div class="sheet-h"><h2>Conciliados en el mes</h2><span class="sub">${conc.length}</span></div><div class="scroll"><table><thead><tr><th>Fecha</th><th>Banco</th><th>Asiento</th><th class="n">Monto</th><th></th></tr></thead><tbody>
  ${conc.map(m=>{const l=linMap[m.match];return `<tr><td class="c">${fd(m.fecha)}</td><td>${esc(m.desc)}</td><td>${l?`N°${l.numero} ${esc(l.glosa)}`:'<span class="pill warn">Asiento eliminado</span>'}</td><td class="n">${fmt(m.monto)}</td><td><button class="btn sm" data-act="desconc" data-id="${m.id}">Deshacer</button></td></tr>`}).join('')||'<tr><td colspan="5" class="muted">Aún no hay partidas conciliadas.</td></tr>'}
- </tbody></table></div></div></div>`+vBancoMeses(cta)}
+ </tbody></table></div></div></div>`}
 
-/* Meses del año con su estado de conciliación para la cuenta de banco elegida. Tocar un mes
-   lo deja abierto arriba (mismo efecto que elegirlo en la barra superior). */
+/* Estado de conciliación (menú Tesorería): planilla del año con los meses conciliados y los
+   que tienen partidas pendientes o saldos distintos, para la cuenta de banco elegida. No exige
+   elegir mes: usa el año de la barra superior. Tocar un mes abre la Conciliación bancaria de ese mes. */
+function vConcEstado(){
+ const e=emp();if(!e)return head('Estado de conciliación','')+noEmp();if(!ready())return loading();
+ const cta=bancoCta();
+ if(!cta)return head('Estado de conciliación','')+`<div class="note warn">No hay cuentas marcadas como bancarias. Márcalas en <a href="#plan">Plan de cuentas</a>.</div>`;
+ const selCuenta=`<label class="fl">Cuenta<select id="banco-cta" class="cta-busca" data-top="banco">${bancos().map(b=>`<option value="${b.codigo}" ${b.codigo===cta?'selected':''}>${b.codigo} ${esc(b.nombre)}</option>`).join('')}</select></label>`;
+ const lista=bancoEstadoMeses(cta,S.anio);const okM=lista.filter(x=>x.estado==='ok'),pendM=lista.filter(x=>x.estado!=='ok');
+ return head('Estado de conciliación',`Año ${S.anio} · meses conciliados sin partidas pendientes y meses que faltan por conciliar`,selCuenta)+
+ `<div class="kpis"><div class="kpi"><span>Meses con datos</span><b>${lista.length}</b><small>en ${S.anio}</small></div>
+ <div class="kpi"><span>Conciliados</span><b style="color:${okM.length?'var(--ok)':'var(--muted)'}">${okM.length}</b><small>${okM.length?esc(okM.map(x=>MESES[x.mes-1]).join(', ')):'ninguno todavía'}</small></div>
+ <div class="kpi"><span>Por conciliar</span><b style="color:${pendM.length?'var(--bad)':'var(--ok)'}">${pendM.length}</b><small>${pendM.length?esc(pendM.map(x=>MESES[x.mes-1]).join(', ')):'nada pendiente'}</small></div></div>`+
+ vBancoMeses(cta);
+}
+
+/* Meses del año con su estado de conciliación para la cuenta de banco elegida. El botón Ver
+   lleva a la Conciliación bancaria de ese mes. */
 function vBancoMeses(cta){
- const lista=bancoEstadoMeses(cta,S.anio);const ymAct=ymSel();
+ const lista=bancoEstadoMeses(cta,S.anio);
  const est=x=>x.estado==='ok'?'<span class="pill ok">Conciliado</span>'
   :x.estado==='pend'?`<span class="pill warn">${x.pend} pendiente${x.pend===1?'':'s'}</span>`
   :x.estado==='sinsaldo'?'<span class="pill">Sin saldo en cartola</span>'
   :'<span class="pill warn">Saldo distinto al libro</span>';
  return `<div class="sheet"><div class="sheet-h"><div><h2>Meses del año ${S.anio} · ${esc(ctaTxt(cta))}</h2><span class="sub">Conciliado = sin partidas pendientes del banco ni del libro, y saldo de cartola igual al del mayor. Los pendientes son acumulados al cierre de cada mes.</span></div></div>
  ${lista.length?`<div class="scroll"><table><thead><tr><th>Mes</th><th class="n">Cartola</th><th class="n">Libro</th><th class="n">Pend. banco</th><th class="n">Pend. libro</th><th class="n">Diferencia</th><th>Estado</th><th></th></tr></thead><tbody>
- ${lista.map(x=>`<tr class="click${x.ym===ymAct?' picked':''}" data-act="banco-mes" data-ym="${x.ym}"><td><b>${MESES[x.mes-1]}</b></td><td class="n">${x.movs}</td><td class="n">${x.lin}</td><td class="n">${x.pendBan||''}</td><td class="n">${x.pendLib||''}</td><td class="n">${x.dif===null?'—':x.dif===0?'0':fmt(x.dif)}</td><td>${est(x)}</td><td>${x.ym===ymAct?'<span class="muted">Mes abierto</span>':`<button class="btn sm" data-act="banco-mes" data-ym="${x.ym}">Ver</button>`}</td></tr>`).join('')}
+ ${lista.map(x=>`<tr><td><b>${MESES[x.mes-1]}</b></td><td class="n">${x.movs}</td><td class="n">${x.lin}</td><td class="n">${x.pendBan||''}</td><td class="n">${x.pendLib||''}</td><td class="n">${x.dif===null?'—':x.dif===0?'0':fmt(x.dif)}</td><td>${est(x)}</td><td><button class="btn sm" data-act="banco-mes" data-ym="${x.ym}">Ver</button></td></tr>`).join('')}
  </tbody></table></div>`:`<div class="sheet-b"><p class="muted" style="margin:0">No hay movimientos de cartola ni partidas del banco en ${S.anio}.</p></div>`}
  </div>`;
 }
