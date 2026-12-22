@@ -59,10 +59,9 @@ document.addEventListener('change',async e=>{const t=e.target;
  else if(s==='infRem'){await saveEmp({informeIva:{...((emp()||{}).informeIva||{}),remInicial:Math.max(0,Math.round(pn(t.value)))}});toast('Remanente inicial actualizado')}
  else if(s==='sii'){const ym=ymSel();const o=clone(S.rcv[ym]||{compras:[],ventas:[]});o.sii=o.sii||{};const v=t.value.trim();if(v==='')delete o.sii[t.dataset.key];else o.sii[t.dataset.key]=Math.round(pn(v));await putE(`rcv/${ym}`,o)}
  else if(s==='uf'||s==='prev'||s==='prevafp'){const o=clone(S.ind||{});const raw=String(t.value).trim();const val=raw===''?null:pdec(raw);
-  if(s==='uf'){o.uf=o.uf||{};if(val)o.uf[t.dataset.key]=val;else delete o.uf[t.dataset.key]}
-  else{o.prev=o.prev||{};const tgt=s==='prev'?o.prev:(o.prev.afp=o.prev.afp||{});if(val===null)delete tgt[t.dataset.key];else tgt[t.dataset.key]=val}
-  await put('config/indicadores',o)}
- else if(s==='utm'){const o=clone(S.ind||{});o.utm=o.utm||{};const v=Math.round(pn(t.value));if(!v)delete o.utm[t.dataset.key];else o.utm[t.dataset.key]=v;await put('config/indicadores',o)}
+  if(s==='uf'){o.uf=o.uf||{};const antes=o.uf[t.dataset.key];if(val)o.uf[t.dataset.key]=val;else delete o.uf[t.dataset.key];await put('config/indicadores',o);await audit('modificar','Indicador','UF '+mesYmTxt(t.dataset.key),antes==null?'—':String(antes),val==null?'—':String(val))}
+  else{o.prev=o.prev||{};const tgt=s==='prev'?o.prev:(o.prev.afp=o.prev.afp||{});const antes=tgt[t.dataset.key];if(val===null)delete tgt[t.dataset.key];else tgt[t.dataset.key]=val;await put('config/indicadores',o);await audit('modificar','Parámetro previsional',prevNom(t.dataset.key,s==='prevafp'),antes==null?'—':String(antes),val==null?'—':String(val))}}
+ else if(s==='utm'){const o=clone(S.ind||{});o.utm=o.utm||{};const antes=o.utm[t.dataset.key];const v=Math.round(pn(t.value));if(!v)delete o.utm[t.dataset.key];else o.utm[t.dataset.key]=v;await put('config/indicadores',o);await audit('modificar','Indicador','UTM '+mesYmTxt(t.dataset.key),antes==null?'—':String(antes),v?String(v):'—')}
  else if(s==='remAnt'||s==='retHon'){const ym=ymSel();const o=clone(S.rcv[ym]||{compras:[],ventas:[]});const v=t.value.trim();if(v==='')delete o[s];else o[s]=Math.round(pn(v));await putE(`rcv/${ym}`,o)}
  else if(s==='saldoBanco'){const ym=ymSel();const o=clone(S.banco[ym]||{movs:[]});o.saldos=o.saldos||{};const v=t.value.trim();if(v==='')delete o.saldos[bancoCta()];else o.saldos[bancoCta()]=Math.round(pn(v));await putE(`banco/${ym}`,o)}
  }catch(err){}render()});

@@ -56,10 +56,43 @@ async function indTraer(ym, opciones) {
     }
   };
   const [ju, jt] = await Promise.all([pedir('uf'), pedir('utm')]);
-  const uf = indUfDelMes((ju && ju.serie) || [], ym);
-  const utm = indUtmDelMes((jt && jt.serie) || [], ym);
-  if (!uf && !utm) throw new Error('El servicio todavía no publica la UF ni la UTM de ese mes.');
-  return { ym, uf, utm, consultado: new Date().toISOString(), fuente: IND_FUENTE };
+  const serieUf = (ju && ju.serie) || [];
+  const serieUtm = (jt && jt.serie) || [];
+  const uf = indUfDelMes(serieUf, ym);
+  const utm = indUtmDelMes(serieUtm, ym);
+  const meses = indAnioMeses(serieUf, serieUtm, anio);
+  if (!uf && !utm && !Object.keys(meses).length) throw new Error('El servicio todavía no publica la UF ni la UTM de ese mes.');
+  return { ym, anio, uf, utm, meses, consultado: new Date().toISOString(), fuente: IND_FUENTE };
+}
+
+/* Todos los meses con datos del año: { '2026-11': { uf:{fecha,valor}|null, utm:{fecha,valor}|null } }. */
+function indAnioMeses(serieUf, serieUtm, anio) {
+  const meses = {};
+  for (let m = 1; m <= 12; m++) {
+    const ym = `${anio}-${pad(m)}`;
+    const uf = indUfDelMes(serieUf || [], ym);
+    const utm = indUtmDelMes(serieUtm || [], ym);
+    if (uf || utm) meses[ym] = { uf, utm };
+  }
+  return meses;
+}
+
+/* Valores del año que faltan o cambiaron respecto de lo guardado: [{ym, campo:'uf'|'utm', nombre, antes, despues}]. */
+function indCambiosAnio(meses, ind) {
+  const cfg = ind || {};
+  const out = [];
+  for (const [ym, v] of Object.entries(meses || {})) {
+    if (v && v.uf) {
+      const a = cfg.uf ? cfg.uf[ym] : null;
+      if (a == null || Math.abs(+a - v.uf.valor) > 0.001) out.push({ ym, campo: 'uf', nombre: 'UF', antes: a == null ? null : +a, despues: v.uf.valor });
+    }
+    if (v && v.utm) {
+      const a = cfg.utm ? cfg.utm[ym] : null;
+      if (a == null || Math.round(+a) !== v.utm.valor) out.push({ ym, campo: 'utm', nombre: 'UTM', antes: a == null ? null : +a, despues: v.utm.valor });
+    }
+  }
+  out.sort((x, y) => x.ym.localeCompare(y.ym) || x.campo.localeCompare(y.campo));
+  return out;
 }
 
 /* ¿Lo consultado sirve para el mes que está en pantalla? */

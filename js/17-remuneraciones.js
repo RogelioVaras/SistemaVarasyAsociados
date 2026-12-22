@@ -1,8 +1,15 @@
 /* Partida Doble · Remuneraciones: parámetros previsionales, cálculo de liquidaciones, centralización y DJ 1887. */
 /* ---- Remuneraciones ---- */
-const PREV_BASE={imm:553553,topeAFP:90,topeAFC:135.2,reforma:3.5,mutual:0.93,afcTrab:0.6,afcEmp:2.4,afcFijo:3.0,jornada:42,
+const PREV_BASE={imm:553553,topeAFP:90,topeAFC:135.2,reforma:3.5,mutual:0.93,afcTrab:0.6,afcEmp:2.4,afcFijo:3.0,jornada:42,recargoHE:50,desviosPct:20,
  afp:{Capital:11.44,Cuprum:11.44,Habitat:11.27,PlanVital:11.16,ProVida:11.45,Modelo:10.58,Uno:10.46},
  asig:[[649039,22601],[947990,13870],[1478539,4382]]};
+/* Jornada máxima semanal según la Ley 40 horas (Ley 21.561), por año de entrada en vigencia. */
+const JORNADA_MAX=[[2023,45],[2024,44],[2026,42],[2028,40]];
+function jornadaMaxAnio(anio){let m=45;for(const [a,h] of JORNADA_MAX)if(+anio>=a)m=h;return m}
+/* Nombre legible de cada parámetro previsional para el Historial de cambios. */
+const PREV_NOM={imm:'Ingreso mínimo mensual',topeAFP:'Tope imponible AFP y salud (UF)',topeAFC:'Tope seguro de cesantía (UF)',reforma:'Aporte empleador reforma, incluye SIS (%)',mutual:'Mutual de seguridad (%)',afcTrab:'Cesantía trabajador indefinido (%)',afcEmp:'Cesantía empleador indefinido (%)',afcFijo:'Cesantía empleador plazo fijo (%)',jornada:'Jornada por defecto (horas)',recargoHE:'Recargo horas extra (%)',desviosPct:'Aviso de variación entre meses (%)'};
+function prevNom(k,afp){return afp?`AFP ${k} (% trabajador)`:(PREV_NOM[k]||k)}
+function mesYmTxt(ym){const s=String(ym||'');const m=+s.slice(5,7);return (MESES[m-1]||'')+' '+s.slice(0,4)}
 const IUT=[[13.5,0,0],[30,0.04,0.54],[50,0.08,1.74],[70,0.135,4.49],[90,0.23,11.14],[120,0.304,17.8],[310,0.35,23.32],[Infinity,0.4,38.82]];
 const prevP=()=>{const p=Object.assign({},PREV_BASE,clone((S.ind||{}).prev||{}));p.afp=Object.assign({},PREV_BASE.afp,((S.ind||{}).prev||{}).afp||{});return p};
 const ufMes=ym=>+(((S.ind||{}).uf||{})[ym]||0);
@@ -62,7 +69,7 @@ function tramoAuto(renta){const a=prevP().asig;for(let i=0;i<a.length;i++)if(ren
 const asigMonto=t=>{const a=prevP().asig;const i='ABC'.indexOf(t);return i>=0&&a[i]?a[i][1]:0};
 function calcLiq(t,l,ym){const P=prevP();const UF=ufMes(ym),UTM=utm(ym);
  const dias=Math.max(0,Math.min(30,l.dias===''||l.dias==null?30:+l.dias));const base=Math.round(+t.sueldo||0);const prop=Math.round(base*dias/30);
- const jor=+t.jornada||P.jornada;const vh=base/30*28/(jor*4);const hx=Math.round(vh*1.5*(+l.hx||0));const bonos=Math.round(+l.bonos||0);
+ const jor=+t.jornada||P.jornada;const vh=base/30*28/(jor*4);const rec=+P.recargoHE!==undefined?+P.recargoHE:50;const hx=Math.round(vh*(1+rec/100)*(+l.hx||0));const bonos=Math.round(+l.bonos||0);
  const gBase=prop+hx+bonos;const grat=t.grat==='art50'?Math.min(Math.round(gBase*0.25),Math.round(4.75*P.imm/12)):0;
  const imp=gBase+grat;const iA=Math.min(imp,Math.round(P.topeAFP*UF)),iC=Math.min(imp,Math.round(P.topeAFC*UF));
  const afpT=+(P.afp[t.afp]??11.27);const afp=Math.round(iA*afpT/100);
@@ -73,7 +80,7 @@ function calcLiq(t,l,ym){const P=prevP();const UF=ufMes(ym),UTM=utm(ym);
  const col=Math.round(+t.colacion||0),mov=Math.round(+t.movilizacion||0),onI=Math.round(+l.otrosNoImp||0);
  const noImp=col+mov+asig+onI;const hab=imp+noImp;const ant=Math.round(+l.anticipos||0),od=Math.round(+l.otrosDesc||0);
  const desc=afp+salud+afcT+iu+ant+od;const ref=Math.round(iA*P.reforma/100);const afcE=Math.round(iC*(indef?P.afcEmp:P.afcFijo)/100);const mut=Math.round(iA*P.mutual/100);
- return{dias,base,prop,hx,bonos,grat,imp,iA,iC,afpT,afp,leg,salud,adic:salud-leg,afcT,trib,iu,tramo,asig,col,mov,onI,noImp,hab,ant,od,desc,liq:hab-desc,ref,afcE,mut,aportes:ref+afcE+mut,costo:hab+ref+afcE+mut,uf:UF,utm:UTM}}
+ return{dias,base,prop,hx,bonos,grat,imp,iA,iC,afpT,afp,leg,salud,adic:salud-leg,afcT,trib,iu,tramo,asig,col,mov,onI,noImp,hab,ant,od,desc,liq:hab-desc,ref,afcE,mut,aportes:ref+afcE+mut,costo:hab+ref+afcE+mut,uf:UF,utm:UTM,jornada:jor,recargo:rec,vh:Math.round(vh)}}
 function liqFromTrab(t,ym,prev){const l=prev?{dias:prev.dias,hx:prev.hx,bonos:prev.bonos,otrosNoImp:prev.otrosNoImp,anticipos:prev.anticipos,otrosDesc:prev.otrosDesc}:{dias:30,hx:0,bonos:0,otrosNoImp:0,anticipos:0,otrosDesc:0};
  if(!prev){const [y,m]=ym.split('-').map(Number);const last=new Date(y,m,0).getDate();const ini=t.ingreso&&t.ingreso.slice(0,7)===ym?+t.ingreso.slice(8,10):1;const fin=t.termino&&t.termino.slice(0,7)===ym?+t.termino.slice(8,10):last;
   if(ini>1||fin<last)l.dias=Math.max(0,Math.min(30,fin-ini+1))}
@@ -85,6 +92,59 @@ function asientoRemu(ym,liqs,ex){const k=claves();const T=totRemu(liqs);const [y
  if(T.iu)L.push({cuenta:k.iuPagar,debe:0,haber:T.iu});if(T.ant)L.push({cuenta:k.antRem,debe:0,haber:T.ant});if(T.od)L.push({cuenta:k.otrosDescRem,debe:0,haber:T.od});
  return{id:ex?ex.id:uid(),numero:ex?ex.numero:nextNum(String(y)),fecha:`${ym}-${pad(new Date(y,m,0).getDate())}`,tipo:'Traspaso',glosa:`Centralización remuneraciones ${MESES[m-1].toLowerCase()} ${y}`,lineas:L.filter(l=>l.debe||l.haber),origen:{kind:'remu',ym}}}
 function dj1887(anio){const by={};for(const [ym,d] of Object.entries(S.remu)){if(!ym.startsWith(anio+'-'))continue;for(const l of (d.liqs||[])){const g=by[l.tid]||(by[l.tid]={rut:l.rut,nombre:l.nombre,trib:0,iu:0,mes:Array(12).fill(0),iuMes:Array(12).fill(0)});const i=+ym.slice(5,7)-1;g.trib+=l.c.trib;g.iu+=l.c.iu;g.mes[i]+=l.c.trib;g.iuMes[i]+=l.c.iu}}return Object.values(by).sort((a,b)=>a.nombre.localeCompare(b.nombre))}
+/* Revisión previa al cierre: cada punto del checklist con ok (true/false), texto y detalle. */
+function remuChecklist(ym){
+ const P=prevP(),anio=+String(ym).slice(0,4),liqs=((S.remu[ym]||{}).liqs||[]),out=[];
+ const add=(ok,txt,det)=>out.push({ok:!!ok,txt,det:det||''});
+ const ex=asientos().find(a=>a.origen&&a.origen.kind==='remu'&&a.origen.ym===ym);
+ const activos=trabActivos(ym);
+ add(ufMes(ym)>0,'UF del mes cargada',ufMes(ym)>0?fmt(ufMes(ym)):'Falta la UF de '+mesYmTxt(ym));
+ add(utm(ym)>0,'UTM del mes cargada',utm(ym)>0?fmt(utm(ym)):'Falta la UTM de '+mesYmTxt(ym));
+ const rev=((S.ind||{}).auto||{}).prevRevisado||{};
+ add(+rev.anio===anio,'Parámetros previsionales revisados en '+anio,+rev.anio===anio?('Confirmados el '+String(rev.fecha||'').slice(0,10)+(rev.por?' por '+rev.por:'')):'Abre Parámetros previsionales y confírmalos');
+ const jmax=jornadaMaxAnio(anio);
+ const malosJ=activos.filter(t=>(+t.jornada||P.jornada)>jmax);
+ add(!malosJ.length,'Jornada semanal dentro del máximo legal ('+jmax+' horas en '+anio+')',malosJ.map(t=>`${t.nombre} (${t.jornada} h)`).join(', '));
+ const bajoMin=activos.filter(t=>Math.round(+t.sueldo||0)<Math.round(P.imm*Math.min(+t.jornada||P.jornada,jmax)/P.jornada)-1);
+ add(!bajoMin.length,'Sueldos no inferiores al ingreso mínimo ('+fmt(P.imm)+')',bajoMin.map(t=>`${t.nombre} ${fmt(t.sueldo)}`).join(', '));
+ const plazoSin=activos.filter(t=>t.contrato==='plazo_fijo'&&!t.termino);
+ add(!plazoSin.length,'Contratos a plazo fijo con fecha de término',plazoSin.map(t=>t.nombre).join(', '));
+ const faltan=activos.filter(t=>!liqs.some(l=>l.tid===t.id));
+ add(activos.length===0||!faltan.length,'Liquidaciones de todos los trabajadores activos',activos.length===0?'Sin trabajadores activos en el mes':(faltan.length?('Faltan: '+faltan.map(x=>x.nombre).join(', ')):(liqs.length+' de '+activos.length)));
+ const trabMap=Object.fromEntries(trabajadores().map(t=>[t.id,t]));
+ const sinMail=liqs.filter(l=>!emailOk((trabMap[l.tid]||{}).email));
+ add(!sinMail.length,'Liquidaciones con correo para enviar',sinMail.length?sinMail.map(l=>l.nombre).join(', '):(liqs.length?liqs.length+' con correo':'Aún sin liquidaciones'));
+ if(liqs.length){
+  const T=totRemu(liqs);const a=asientoRemu(ym,liqs,ex);const D=sum(a.lineas,l=>+l.debe||0),H=sum(a.lineas,l=>+l.haber||0);
+  const igual=ex&&Math.round(sum(ex.lineas,l=>+l.debe||0))===Math.round(D)&&Math.round(D)===Math.round(H);
+  add(igual,'Centralización contable al día',ex?(igual?('Asiento N°'+ex.numero):('El asiento N°'+ex.numero+' no coincide con los totales: actualízalo')):'Sin asiento de centralización: usa Cerrar mes de remuneraciones');
+ }else add(false,'Centralización contable al día','Aún no hay liquidaciones en el mes');
+ add(TASA_HON[anio]!=null,'Retención de honorarios del año ('+tasaHon(anio).toString().replace('.',',')+'%)',TASA_HON[anio]!=null?'Según calendario del SII':'Revisa la tasa del año');
+ const desv=remuDesvios(ym);
+ add(!desv.length,'Sin variaciones sobre el umbral respecto de los meses anteriores',desv.length?desv.map(x=>x.txt).join(' · '):`Umbral ${P.desviosPct}%`);
+ return out;
+}
+
+/* Variaciones importantes del mes contra los 2 meses anteriores con liquidaciones (costo empresa,
+   horas extra y líquido por trabajador). Devuelve [{tipo, txt, pct}]. */
+function remuDesvios(ym){
+ const P=prevP();const umbral=Math.max(1,+P.desviosPct||20);
+ const actual=((S.remu[ym]||{}).liqs||[]);if(!actual.length)return[];
+ const ant=Object.keys(S.remu).filter(k=>k<ym&&((S.remu[k]||{}).liqs||[]).length).sort().slice(-2);
+ if(!ant.length)return[];
+ const out=[];
+ const prom=f=>ant.reduce((a,k)=>a+f((S.remu[k]||{}).liqs||[]),0)/ant.length;
+ const cmp=(tipo,cur,prev)=>{if(!(prev>0))return;const v=Math.abs(cur-prev)/prev*100;if(v>umbral)out.push({tipo,pct:v,txt:`${tipo}: ${fmt(cur)} contra un promedio de ${fmt(Math.round(prev))} (${v.toFixed(0)}% de variación)`})};
+ const T=totRemu(actual);
+ cmp('Costo empresa',T.costo||0,prom(ls=>sum(ls,l=>+((l.c||{}).costo)||0)));
+ cmp('Horas extra',T.hx||0,prom(ls=>sum(ls,l=>+((l.c||{}).hx)||0)));
+ for(const l of actual){
+  const prevLiq=ant.map(k=>((S.remu[k]||{}).liqs||[]).find(x=>x.tid===l.tid)).filter(Boolean);if(!prevLiq.length)continue;
+  const p=sum(prevLiq,x=>+((x.c||{}).liq)||0)/prevLiq.length,cur=+((l.c||{}).liq)||0;
+  if(p>0){const v=Math.abs(cur-p)/p*100;if(v>umbral)out.push({tipo:'Líquido',pct:v,txt:`Líquido de ${l.nombre}: ${fmt(cur)} contra un promedio de ${fmt(Math.round(p))} (${v.toFixed(0)}% de variación)`})}
+ }
+ return out;
+}
 function numPalabras(n){n=Math.round(Math.abs(n));if(n===0)return 'cero';const U=['','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
  const D=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];const C=['','ciento','doscientos','trescientos','cuatrocientos','quinientos','seiscientos','setecientos','ochocientos','novecientos'];
  const c99=x=>x<30?U[x]:D[Math.floor(x/10)]+(x%10?' y '+U[x%10]:'');const c999=x=>x===100?'cien':(x>=100?C[Math.floor(x/100)]+(x%100?' '+c99(x%100):''):c99(x));

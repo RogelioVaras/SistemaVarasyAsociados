@@ -84,23 +84,38 @@ const utmDelMes = (serie: Array<{ fecha: string; valor: number }>, ym: string) =
 async function actualizarIndicadores(iso: string): Promise<{ cambios: string[]; uf: number | null; utm: number | null }> {
   const ym = iso.slice(0, 7), prev = prevYm(ym);
   const anio = ym.slice(0, 4), anioPrev = prev.slice(0, 4);
-  const [ufSerie, utmSerie, ufSeriePrev] = await Promise.all([
+  const [ufSerie, utmSerie, ufSeriePrev, utmSeriePrev] = await Promise.all([
     traerIndicador('uf', anio).catch(() => [] as any[]),
     traerIndicador('utm', anio).catch(() => [] as any[]),
     anioPrev === anio ? Promise.resolve(null) : traerIndicador('uf', anioPrev).catch(() => [] as any[]),
+    anioPrev === anio ? Promise.resolve(null) : traerIndicador('utm', anioPrev).catch(() => [] as any[]),
   ]);
-  const ufCur = ufDelMes(ufSerie, ym), utmCur = utmDelMes(utmSerie, ym);
-  let ufPrev = ufDelMes(ufSerie, prev);
-  if (!ufPrev && ufSeriePrev) ufPrev = ufDelMes(ufSeriePrev, prev);
   const cfg = (await docDe('config/indicadores')) || { utm: {} };
   cfg.uf = cfg.uf || {}; cfg.utm = cfg.utm || {}; cfg.auto = cfg.auto || {}; const avisados: string[] = Array.isArray(cfg.auto.avisados) ? cfg.auto.avisados : [];
   const cambios: string[] = []; let tocado = false;
-  if (utmCur && cfg.utm[ym] !== utmCur.valor) { const antes = cfg.utm[ym]; cfg.utm[ym] = utmCur.valor; tocado = true;
-    const clave = 'utm-' + ym; if (!avisados.includes(clave)) { cambios.push(`UTM de ${campoTxt(ym)} publicada: $${utmCur.valor.toLocaleString('es-CL')}${antes ? ` (antes $${Number(antes).toLocaleString('es-CL')})` : ''}`); avisados.push(clave); } }
-  if (ufCur && cfg.uf[ym] !== ufCur.valor) { cfg.uf[ym] = ufCur.valor; tocado = true; }
-  if (ufPrev) { const antesPrev = cfg.uf[prev]; if (Math.abs((+antesPrev || 0) - ufPrev.valor) > 0.001) { cfg.uf[prev] = ufPrev.valor; tocado = true; }
-    const clave = 'uf-final-' + prev; if (!avisados.includes(clave)) { cambios.push(`UF de ${campoTxt(prev)} quedó en $${Number(cfg.uf[prev] || ufPrev.valor).toLocaleString('es-CL')}`); avisados.push(clave); } }
+  const avisar = (clave: string, texto: string) => { if (!avisados.includes(clave)) { cambios.push(texto); avisados.push(clave); } };
+  /* Revisa todos los meses del año en curso (y diciembre del año anterior): completa las UF y
+     UTM que faltaban o corrige las que cambiaron, para que nunca quede un mes sin UTM. */
+  const meses = new Set<string>();
+  for (let m = 1; m <= 12; m++) meses.add(`${anio}-${String(m).padStart(2, '0')}`);
+  meses.add(prev);
+  for (const y of meses) {
+    const ufS = y.slice(0, 4) === anio ? ufSerie : (ufSeriePrev || []);
+    const utmS = y.slice(0, 4) === anio ? utmSerie : (utmSeriePrev || []);
+    const ufM = ufDelMes(ufS, y);
+    if (ufM && Math.abs((+cfg.uf[y] || 0) - ufM.valor) > 0.001) {
+      cfg.uf[y] = ufM.valor; tocado = true;
+      if (y === prev) avisar('uf-final-' + prev, `UF de ${campoTxt(prev)} quedó en $${Number(ufM.valor).toLocaleString('es-CL')}`);
+    }
+    const utmM = utmDelMes(utmS, y);
+    if (utmM && cfg.utm[y] !== utmM.valor) {
+      const antes = cfg.utm[y]; cfg.utm[y] = utmM.valor; tocado = true;
+      if (antes == null) avisar('utm-' + y, `UTM de ${campoTxt(y)} publicada: $${utmM.valor.toLocaleString('es-CL')}`);
+      else if (y !== ym) avisar('utm-fix-' + y + '-' + utmM.valor, `UTM de ${campoTxt(y)} corregida a $${utmM.valor.toLocaleString('es-CL')} (antes $${Number(antes).toLocaleString('es-CL')})`);
+    }
+  }
   if (tocado || cambios.length) { cfg.auto = { ...(cfg.auto || {}), ultimaFecha: new Date().toISOString(), avisados: avisados.slice(-30) }; await guardarDoc('config/indicadores', 'config', cfg); }
+  const ufCur = ufDelMes(ufSerie, ym), utmCur = utmDelMes(utmSerie, ym);
   return { cambios, uf: ufCur ? ufCur.valor : (cfg.uf[ym] ?? null), utm: utmCur ? utmCur.valor : (cfg.utm[ym] ?? null) };
 }
 
