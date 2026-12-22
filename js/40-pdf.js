@@ -42,7 +42,7 @@ const F=n=>fmt(n),FZ=n=>fz(n);
    o enviarla por correo, sin pasar por el diálogo de descarga. */
 function repLiq(ym,id){const per=perTxt();const e=emp()||{};
 const l=((S.remu[ym]||{}).liqs||[]).find(x=>x.tid===id);if(!l)return null;const c=l.c;const t=trabajadores().find(x=>x.id===id)||{};const rows=[];const r=(a,b,st)=>{if(b||st)rows.push({style:st,cells:[a,typeof b==='number'?F(b):b]})};
-  r('Trabajador',`${l.nombre} · RUT ${rutFmt(l.rut)}`);r('Cargo',l.cargo||'—');r('Fecha de ingreso',t.ingreso?fd(t.ingreso):'—');r('Contrato',l.contrato==='plazo_fijo'?'Plazo fijo':'Indefinido');r('Previsión',`AFP ${l.afp} · ${l.salud}`);r('Días trabajados',String(c.dias));rows.push({style:'gap'});
+  r('Trabajador',`${l.nombre} · RUT ${rutFmt(l.rut)}`);r('Cargo',l.cargo||'—');r('Fecha de ingreso',t.ingreso?fd(t.ingreso):'—');r('Contrato',l.contrato==='plazo_fijo'?'Plazo fijo':'Indefinido');r('Previsión',`AFP ${l.afp} · ${l.salud}`);r('Días trabajados',String(c.dias));if(l.licencias&&l.licencias.dias)rows.push({cells:[`Licencia o ausencia: ${l.licencias.dias} día(s) descontados de los días trabajados`,'']});rows.push({style:'gap'});
   r('Haberes imponibles','', 'sub');r('Sueldo base proporcional',c.prop);r(`Horas extra (${l.hx||0} h)`,c.hx);r('Bonos',c.bonos);r('Gratificación legal',c.grat);r('Total imponible',c.imp,'sub');
   r('Haberes no imponibles','','sub');r('Colación',c.col);r('Movilización',c.mov);r(`Asignación familiar (tramo ${c.tramo})`,c.asig);r('Otros haberes',c.onI);r('Total haberes',c.hab,'tot');rows.push({style:'gap'});
   r('Descuentos','','sub');r(`AFP ${l.afp} (${String(c.afpT).replace('.',',')}%)`,c.afp);r(`Salud ${l.salud} (7%)`,c.leg);r('Adicional de salud',c.adic);r('Seguro de cesantía',c.afcT);r('Impuesto único',c.iu);r('Anticipos',c.ant);r('Otros descuentos',c.od);r('Total descuentos',c.desc,'sub');
@@ -51,6 +51,29 @@ const l=((S.remu[ym]||{}).liqs||[]).find(x=>x.tid===id);if(!l)return null;const 
   const rep={title:'Liquidación de remuneraciones',sub:per,cols:[{h:'',w:5},{h:'',w:1.6,align:'right'}],rows,firmas:[['Empleador',e.repLegal||e.razon],['Trabajador',`${l.nombre} · ${rutFmt(l.rut)}`]]};
 const nombre=`liquidacion_${rutClean(l.rut)||id}_${ym}.pdf`;
  return {rep,nombre}}
+/* Comprobante de vacaciones y finiquito en PDF (respaldo del cálculo). */
+function repVac(tid){
+ const e=emp()||{};const t=trabajadores().find(x=>x.id===tid);if(!t)return null;const s=vacSaldo(t,hoy());
+ const rows=[];const r=(a,b,st)=>{if(b||st)rows.push({style:st,cells:[a,b==null?'':String(b)]})};
+ r('Trabajador',`${t.nombre} · RUT ${rutFmt(t.rut)}`);r('Cargo',t.cargo||'—');r('Fecha de ingreso',t.ingreso?fd(t.ingreso):'—');r('Fecha de corte',fd(s.hasta));
+ r('Antigüedad',`${s.anios} año(s) ${s.meses} mes(es) ${s.dias} día(s)`);r('Días devengados',String(s.devengado).replace('.',','));r('Días tomados',String(s.tomados).replace('.',','));r('Saldo de feriado',`${String(s.saldo).replace('.',',')} día(s) hábiles`,'tot');
+ rows.push({style:'gap'});
+ rows.push({style:'sub',cells:['Feriados tomados','Desde','Hasta','Días']});
+ for(const g of vacRegs().filter(x=>x.tid===tid).sort((a,b)=>a.desde<b.desde?-1:1)) rows.push({cells:[g.nota||'Feriado',fd(g.desde),fd(g.hasta),String(g.dias).replace('.',',')]});
+ const rep={title:'Comprobante de vacaciones',sub:`Al ${fd(s.hasta)}`,cols:[{h:'',w:4},{h:'',w:1.6},{h:'',w:1.6},{h:'',w:.8,align:'right'}],rows,firmas:[['Empleador',e.repLegal||e.razon],['Trabajador',`${t.nombre} · ${rutFmt(t.rut)}`]],nota:'Feriado legal: 15 días hábiles por año con más de un año de servicio (art. 67 del Código del Trabajo). No se compensa en dinero salvo al término del contrato (art. 73).'};
+ return{rep,nombre:`vacaciones_${rutClean(t.rut)||tid}.pdf`};
+}
+function repFin(fin){
+ if(!fin)return null;const e=emp()||{};const rows=[];const r=(a,b,st)=>{if(b||st)rows.push({style:st,cells:[a,b==null?'':String(b)]})};
+ r('Trabajador',`${fin.nombre} · RUT ${rutFmt(fin.rut)}`);r('Cargo',fin.cargo||'—');r('Fecha de ingreso',fin.ingreso?fd(fin.ingreso):'—');r('Fecha de término',fd(fin.fechaTermino));r('Causal',fin.causalTxt);r('Aviso previo',fin.aviso==='si'?'Sí, se otorgaron 30 días':(fin.aviso==='no'?'No se otorgó (sustitutiva)':'No aplica'));
+ r('Servicio',`${fin.anios} año(s) ${fin.meses} mes(es) ${fin.dias} día(s)`);r('Años para indemnización',`${String(fin.aniosFrac).replace('.',',')}${fin.indemLegal&&fin.aniosFrac>fin.tope?' (tope '+fin.tope+' años)':''}`);
+ rows.push({style:'gap'});
+ rows.push({style:'sub',cells:['Haberes','Monto']});
+ r('Indemnización por años de servicio',fmt(fin.indemnAnios));r('Indemnización sustitutiva del aviso previo',fmt(fin.indemnAviso));r('Indemnización pactada',fmt(fin.pactada));r(`Feriado legal y proporcional (${String(fin.feriadoDias).replace('.',',')} días)`,fmt(fin.feriadoMonto));r(`Remuneración pendiente (${fin.diasPend} días)`,fmt(fin.remPend));r('Otros haberes',fmt(fin.otros));r('Total haberes',fmt(fin.haberes),'sub');r('Descuentos',fmt(fin.descuentos));r('Total a pagar',fmt(fin.total),'tot');
+ rows.push({style:'gap'});rows.push({cells:[`Son: ${numPalabras(fin.total)} pesos.`,'']});
+ const rep={title:'Finiquito de trabajo',sub:`Término ${fd(fin.fechaTermino)}`,cols:[{h:'Concepto',w:5},{h:'Monto',w:1.6,align:'right'}],rows,firmas:[['Empleador',e.repLegal||e.razon],['Trabajador',`${fin.nombre} · ${rutFmt(fin.rut)}`]],nota:'Documento de respaldo del cálculo. Revise los montos antes de la firma y pague en el plazo legal.'};
+ return{rep,nombre:`finiquito_${rutClean(fin.rut)||fin.id}_${fin.fechaTermino}.pdf`};
+}
 function exportPDF(w,id){const e=emp();if(!e)return;const R=rango();const per=perTxt();let rep,nombreFijo='';
  if(w==='diario'){const rows=[];let D=0,H=0;for(const a of asientos().filter(a=>enRango(a.fecha,R))){rows.push({style:'sub',cells:[String(a.numero),`${fd(a.fecha)} · ${a.tipo||''} · ${a.glosa}`,'','']});for(const l of a.lineas){D+=+l.debe||0;H+=+l.haber||0;rows.push({indent:1,cells:[l.cuenta,ctaNom(l.cuenta)+(l.rut?` · ${rutFmt(l.rut)}`:'')+(l.glosa?` · ${l.glosa}`:''),FZ(l.debe),FZ(l.haber)]})}}
   rows.push({style:'tot',cells:['','Totales del período',F(D),F(H)]});rep={title:'Libro diario',sub:per,cols:[{h:'N° / Cuenta',w:1},{h:'Detalle',w:4.6},{h:'Debe',w:1.3,align:'right'},{h:'Haber',w:1.3,align:'right'}],rows}}
@@ -91,6 +114,8 @@ function exportPDF(w,id){const e=emp();if(!e)return;const R=rango();const per=pe
   rows.push({style:'tot',cells:['Totales','',F(T.imp),F(T.noImp),F(T.afp),F(T.salud),F(T.afcT),F(T.iu),F((T.ant||0)+(T.od||0)),F(T.liq),F(T.costo)]});
   rep={title:'Libro de remuneraciones',sub:per,land:1,cols:[{h:'Trabajador',w:3.2},{h:'Días',w:.5,align:'right'},...['Imponible','No imponible','AFP','Salud','Cesantía','Imp. único','Otros desc.','Líquido','Costo empresa'].map(h=>({h,w:1,align:'right'}))],rows,firmas:[['Representante legal',e.repLegal||'']]}}
  else if(w==='liq'){const r=repLiq(ymSel(),id);if(!r)return;rep=r.rep;nombreFijo=r.nombre}
+ else if(w==='vac'){const r=repVac(id);if(!r)return;rep=r.rep;nombreFijo=r.nombre}
+ else if(w==='fin'){const r=repFin(finDe(id));if(!r)return;rep=r.rep;nombreFijo=r.nombre}
  else if(w==='comprobante'){const a=asientos().find(x=>x.id===id);if(!a)return;const L=a.lineas||[];const D=sum(L,l=>+l.debe||0),H=sum(L,l=>+l.haber||0);const rows=[];
   const meta=(k,v)=>rows.push({cells:[`${k}: ${v}`,'','']});
   meta('Comprobante N°',String(a.numero));meta('Fecha',fd(a.fecha));meta('Tipo',a.tipo||'—');meta('Glosa',a.glosa||'—');if(a.origen)meta('Documento de origen',ORIGEN_TXT[a.origen.kind]||a.origen.kind);

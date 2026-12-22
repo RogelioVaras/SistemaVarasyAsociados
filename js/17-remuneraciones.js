@@ -81,10 +81,13 @@ function calcLiq(t,l,ym){const P=prevP();const UF=ufMes(ym),UTM=utm(ym);
  const noImp=col+mov+asig+onI;const hab=imp+noImp;const ant=Math.round(+l.anticipos||0),od=Math.round(+l.otrosDesc||0);
  const desc=afp+salud+afcT+iu+ant+od;const ref=Math.round(iA*P.reforma/100);const afcE=Math.round(iC*(indef?P.afcEmp:P.afcFijo)/100);const mut=Math.round(iA*P.mutual/100);
  return{dias,base,prop,hx,bonos,grat,imp,iA,iC,afpT,afp,leg,salud,adic:salud-leg,afcT,trib,iu,tramo,asig,col,mov,onI,noImp,hab,ant,od,desc,liq:hab-desc,ref,afcE,mut,aportes:ref+afcE+mut,costo:hab+ref+afcE+mut,uf:UF,utm:UTM,jornada:jor,recargo:rec,vh:Math.round(vh)}}
-function liqFromTrab(t,ym,prev){const l=prev?{dias:prev.dias,hx:prev.hx,bonos:prev.bonos,otrosNoImp:prev.otrosNoImp,anticipos:prev.anticipos,otrosDesc:prev.otrosDesc}:{dias:30,hx:0,bonos:0,otrosNoImp:0,anticipos:0,otrosDesc:0};
- if(!prev){const [y,m]=ym.split('-').map(Number);const last=new Date(y,m,0).getDate();const ini=t.ingreso&&t.ingreso.slice(0,7)===ym?+t.ingreso.slice(8,10):1;const fin=t.termino&&t.termino.slice(0,7)===ym?+t.termino.slice(8,10):last;
-  if(ini>1||fin<last)l.dias=Math.max(0,Math.min(30,fin-ini+1))}
- return{tid:t.id,rut:t.rut,nombre:t.nombre,cargo:t.cargo||'',afp:t.afp,salud:t.salud==='isapre'?(t.isapre||'Isapre'):'Fonasa',contrato:t.contrato,...l,c:calcLiq(t,l,ym)}}
+function liqFromTrab(t,ym,prev){
+ const [y,m]=ym.split('-').map(Number);const last=new Date(y,m,0).getDate();
+ const ini=t.ingreso&&t.ingreso.slice(0,7)===ym?+t.ingreso.slice(8,10):1;const fin=t.termino&&t.termino.slice(0,7)===ym?+t.termino.slice(8,10):last;
+ let baseDias=30;if(ini>1||fin<last)baseDias=Math.max(0,Math.min(30,fin-ini+1));
+ const lic=licDiasEnMes(t.id,ym);const autoDias=Math.max(0,Math.min(30,baseDias-lic.dias));
+ const l=prev?{dias:(lic.dias>0&&!prev.diasManual)?autoDias:prev.dias,hx:prev.hx,bonos:prev.bonos,otrosNoImp:prev.otrosNoImp,anticipos:prev.anticipos,otrosDesc:prev.otrosDesc,...(prev.diasManual?{diasManual:true}:{})}:{dias:autoDias,hx:0,bonos:0,otrosNoImp:0,anticipos:0,otrosDesc:0};
+ return{tid:t.id,rut:t.rut,nombre:t.nombre,cargo:t.cargo||'',afp:t.afp,salud:t.salud==='isapre'?(t.isapre||'Isapre'):'Fonasa',contrato:t.contrato,...l,licencias:lic,c:calcLiq(t,l,ym)}}
 const trabActivos=ym=>{const [y,m]=ym.split('-').map(Number);const ini=`${ym}-01`,fin=`${ym}-${pad(new Date(y,m,0).getDate())}`;return trabajadores().filter(t=>(!t.ingreso||t.ingreso<=fin)&&(!t.termino||t.termino>=ini))};
 function totRemu(liqs){const T={};for(const l of liqs)for(const [k,v] of Object.entries(l.c||{}))if(typeof v==='number')T[k]=(T[k]||0)+v;return T}
 function asientoRemu(ym,liqs,ex){const k=claves();const T=totRemu(liqs);const [y,m]=ym.split('-').map(Number);

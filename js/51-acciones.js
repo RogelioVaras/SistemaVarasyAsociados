@@ -323,6 +323,62 @@ const A={
   const o=clone(S.ind||{});const antes=((o.auto||{}).prevRevisado||{}).anio||'';
   o.auto={...(o.auto||{}),prevRevisado:{anio:S.anio,fecha:new Date().toISOString(),por:nombreActual()}};
   try{await put('config/indicadores',o);await audit('modificar','Parámetros previsionales','Revisión '+S.anio,antes?('Revisados en '+antes):'Sin confirmar','Confirmados el '+hoy()+(nombreActual()?' por '+nombreActual():''));toast('Parámetros previsionales de '+S.anio+' confirmados')}catch(err){toast('No se pudo guardar: '+(err&&err.message?err.message:'error'),'err')}},
+ /* ---- Vacaciones, finiquitos, licencias y carga de horas extra (bloque 2) ---- */
+ 'vac-new':()=>{S.f.vac={tid:'',desde:hoy(),hasta:'',dias:'',nota:''}},
+ 'vac-cancel':()=>{S.f.vac=null},
+ 'vac-save':async()=>{if(S.ro){toast('Tu acceso es de solo lectura.','err');return}
+  const f=S.f.vac||{};const t=trabajadores().find(x=>x.id===f.tid);if(!t){toast('Elige el trabajador.','err');return}
+  if(!f.desde||!f.hasta||f.hasta<f.desde){toast('Revisa las fechas del feriado.','err');return}
+  const dias=(f.dias!==''&&f.dias!=null)?Math.round(+String(f.dias).replace(',','.')*100)/100:vacDiasHabiles(f.desde,f.hasta);
+  if(!(dias>0)){toast('Los días de feriado deben ser mayores que cero.','err');return}
+  const o=clone(S.renta.vacaciones||{});o.registros=o.registros||[];
+  const reg={id:uid(),tid:t.id,desde:f.desde,hasta:f.hasta,dias,nota:String(f.nota||'').trim(),...sello()};
+  o.registros.push(reg);await putE('renta/vacaciones',o);
+  await audit('crear','Vacaciones',`${t.nombre} · feriado ${fd(f.desde)} al ${fd(f.hasta)}`,null,`${dias} día(s) hábiles`);
+  S.f.vac=null;toast(`Feriado registrado: ${t.nombre}, ${dias} día(s)`)},
+ 'fin-new':()=>{const ts=trabajadores();const t=ts.find(x=>!x.termino)||ts[0]||null;S.f.fin={tid:t?t.id:'',fechaTermino:hoy(),causal:'161',aviso:'no',pactada:'',diasPend:'',otrosHaberes:'',descuentos:''}},
+ 'fin-cancel':()=>{S.f.fin=null},
+ 'fin-save':async()=>{if(S.ro){toast('Tu acceso es de solo lectura.','err');return}
+  const f=S.f.fin||{};const t=trabajadores().find(x=>x.id===f.tid);if(!t){toast('Elige el trabajador.','err');return}
+  if(!f.fechaTermino){toast('Falta la fecha de término.','err');return}
+  if(t.ingreso&&f.fechaTermino<t.ingreso){toast('La fecha de término es anterior a la de ingreso.','err');return}
+  if(bloq(f.fechaTermino)){toast('El período está cerrado: no se puede guardar el finiquito.','err');return}
+  const fin=finCalc(f);if(!fin){toast('No se pudo calcular el finiquito.','err');return}
+  fin.id=uid();fin.creadoPorNom=nombreActual();Object.assign(fin,sello());
+  let asi=null;const a=finAsiento(fin);
+  if(a&&Math.round(sum(a.lineas,l=>+l.debe||0))===Math.round(sum(a.lineas,l=>+l.haber||0))){await guardarAsiento(a,null);fin.asientoId=a.id;fin.asientoNumero=a.numero;asi=a}
+  const list=clone(trabajadores()).map(x=>x.id===t.id?{...x,termino:f.fechaTermino}:x);await guardarTrab(list);
+  const o=clone(S.renta.finiquitos||{});o.lista=o.lista||[];o.lista.push(fin);await putE('renta/finiquitos',o);
+  await audit('crear','Finiquito',`${fin.nombre} · ${fin.causalTxt}`,null,`Total ${fmt(fin.total)} · indemnización ${fmt(fin.indemnTotal)}${asi?` · asiento N°${asi.numero}`:''}`);
+  S.f.fin=null;toast(`Finiquito guardado: ${fin.nombre} termina el ${fd(fin.fechaTermino)}${asi?`. Asiento N°${asi.numero}`:''}`)},
+ 'lic-new':()=>{const t=trabajadores()[0];S.f.lic={tid:t?t.id:'',tipo:'licencia',institucion:'Fonasa',numero:'',desde:hoy(),hasta:hoy(),dias:'',nota:''}},
+ 'lic-cancel':()=>{S.f.lic=null},
+ 'lic-save':async()=>{if(S.ro){toast('Tu acceso es de solo lectura.','err');return}
+  const f=S.f.lic||{};const t=trabajadores().find(x=>x.id===f.tid);if(!t){toast('Elige el trabajador.','err');return}
+  const desde=f.desde,hasta=f.hasta||f.desde;if(!desde||hasta<desde){toast('Revisa las fechas.','err');return}
+  const dias=(f.dias!==''&&f.dias!=null)?Math.round(+String(f.dias).replace(',','.')):Math.round((Date.parse(hasta+'T12:00:00Z')-Date.parse(desde+'T12:00:00Z'))/864e5)+1;
+  if(!(dias>0)){toast('Los días deben ser mayores que cero.','err');return}
+  const o=clone(S.renta.licencias||{});o.registros=o.registros||[];
+  const reg={id:uid(),tid:t.id,tipo:f.tipo||'licencia',institucion:String(f.institucion||'').trim(),numero:String(f.numero||'').trim(),desde,hasta,dias,nota:String(f.nota||'').trim(),...sello()};
+  o.registros.push(reg);await putE('renta/licencias',o);
+  await audit('crear','Licencia',`${t.nombre} · ${licTipoTxt(reg.tipo)} ${fd(desde)} al ${fd(hasta)}`,null,`${dias} día(s)${reg.numero?' · N° '+reg.numero:''}`);
+  S.f.lic=null;toast(`${licTipoTxt(reg.tipo)} registrada: ${t.nombre}, ${dias} día(s)`)},
+ 'he-toggle':()=>{S.showImp.he=!S.showImp.he},
+ 'he-cargar':async()=>{const ym=ymSel();if(!ym){toast('Elige el mes en la barra superior.','err');return}if(S.ro){toast('Tu acceso es de solo lectura.','err');return}
+  if(bloq(ym)){toast('El período está cerrado.','err');return}
+  const doc=clone(S.remu[ym]||{});if(!(doc.liqs||[]).length){toast('Calcula primero las liquidaciones del mes.','err');return}
+  const filas=parseCSV(String(S.imp.he||'')).filter(r=>r.some(c=>String(c).trim()));
+  if(!filas.length){toast('Pega la planilla con RUT;Horas extra.','err');return}
+  let n=0,nm=0;const noEnc=[];
+  for(const r of filas){
+   const c0=String(r[0]||'').trim();if(!c0||/^rut$/i.test(c0))continue;const hx=+String(r[1]??'').replace(',','.');
+   const t=trabajadores().find(x=>rutClean(x.rut)===rutClean(c0));if(!t){noEnc.push(c0);continue}
+   const i=(doc.liqs||[]).findIndex(l=>l.tid===t.id);if(i<0){noEnc.push(t.nombre);continue}
+   const prev=doc.liqs[i];doc.liqs[i]=liqFromTrab(t,ym,{...prev,hx:isFinite(hx)?hx:0,...(prev.diasManual?{diasManual:true}:{})});n++;
+  }
+  if(!n){toast('No encontré trabajadores de la nómina en la planilla.','err');return}
+  await putE(`remu/${ym}`,doc);await audit('modificar','Remuneraciones',`Horas extra cargadas de ${perTxt()}`,null,`${n} trabajador(es) actualizados`);
+  S.imp.he='';S.showImp.he=false;toast(`${n} trabajador(es) con horas extra actualizados${noEnc.length?` · no encontrados: ${noEnc.slice(0,4).join(', ')}`:''}`)},
  'remu-calc':async()=>{const ym=ymSel();chkBloq(ym);if(!ufMes(ym)||!utm(ym)){S.showImp.param=true;toast('Ingresa la UF y la UTM del mes en Parámetros previsionales.','err');return}
   const doc=clone(S.remu[ym]||{});const prev=Object.fromEntries((doc.liqs||[]).map(l=>[l.tid,l]));const liqs=[];
   for(const t of trabActivos(ym))liqs.push(liqFromTrab(t,ym,prev[t.id]));doc.liqs=liqs;await putE(`remu/${ym}`,doc);await audit('crear','Remuneraciones',`Cálculo de ${liqs.length} liquidaciones de ${perTxt()}`,null,`Líquido total ${fmt(sum(liqs,l=>l.c.liq))}`);toast(`${liqs.length} liquidaciones calculadas`)},
@@ -346,7 +402,7 @@ const A={
  'liq-edit':t=>{const l=((S.remu[ymSel()]||{}).liqs||[]).find(x=>x.tid===t.dataset.id);if(!l)return;S.f.liq={tid:l.tid,nombre:l.nombre,dias:String(l.dias??30),hx:String(l.hx||0),bonos:String(l.bonos||0),otrosNoImp:String(l.otrosNoImp||0),anticipos:String(l.anticipos||0),otrosDesc:String(l.otrosDesc||0)};window.scrollTo(0,0)},
  'liq-cancel':()=>{S.f.liq=null},
  'liq-save':async()=>{const ym=ymSel();chkBloq(ym);const f=S.f.liq;const t=trabajadores().find(x=>x.id===f.tid);if(!t){toast('La ficha del trabajador ya no existe.','err');return}if(!ufMes(ym)||!utm(ym)){toast('Ingresa la UF y la UTM del mes.','err');return}
-  const doc=clone(S.remu[ym]||{liqs:[]});const l={dias:+String(f.dias).replace(',','.')||0,hx:+String(f.hx).replace(',','.')||0,bonos:Math.round(pn(f.bonos)),otrosNoImp:Math.round(pn(f.otrosNoImp)),anticipos:Math.round(pn(f.anticipos)),otrosDesc:Math.round(pn(f.otrosDesc))};
+  const doc=clone(S.remu[ym]||{liqs:[]});const l={dias:+String(f.dias).replace(',','.')||0,diasManual:true,hx:+String(f.hx).replace(',','.')||0,bonos:Math.round(pn(f.bonos)),otrosNoImp:Math.round(pn(f.otrosNoImp)),anticipos:Math.round(pn(f.anticipos)),otrosDesc:Math.round(pn(f.otrosDesc))};
   const nl=liqFromTrab(t,ym,l);const ol=(doc.liqs||[]).find(x=>x.tid===f.tid);doc.liqs=(doc.liqs||[]).map(x=>x.tid===f.tid?nl:x);S.f.liq=null;await putE(`remu/${ym}`,doc);const rl=x=>x?`${x.c.dias} días · HE ${x.hx||0} · bonos ${fmt(x.bonos||0)} · anticipos ${fmt(x.anticipos||0)} · líquido ${fmt(x.c.liq)}`:'';await audit('modificar','Liquidación',`${nl.nombre} · ${perTxt()}`,rl(ol),rl(nl));toast('Liquidación recalculada')},
  'env-uno':async t=>{const ym=ymSel();const l=((S.remu[ym]||{}).liqs||[]).find(x=>x.tid===t.dataset.id);if(!l)return;
   const tr=trabajadores().find(x=>x.id===l.tid)||{};const para=String(tr.email||'').trim();
@@ -690,6 +746,9 @@ const CONFIRM={
  delTer:async id=>{await del(ep(`terceros/${id}`));toast('Ficha eliminada')},
  delAf:async id=>{await guardarBienes(clone(bienes()).filter(b=>b.id!==id));toast('Bien eliminado')},
  delTrab:async id=>{await guardarTrab(clone(trabajadores()).filter(t=>t.id!==id));toast('Ficha eliminada; sus liquidaciones anteriores se mantienen')},
+ delVac:async id=>{const o=clone(S.renta.vacaciones||{});o.registros=(o.registros||[]).filter(r=>r.id!==id);await putE('renta/vacaciones',o);toast('Feriado eliminado')},
+ delFin:async id=>{const o=clone(S.renta.finiquitos||{});const f=(o.lista||[]).find(x=>x.id===id);o.lista=(o.lista||[]).filter(x=>x.id!==id);await putE('renta/finiquitos',o);await audit('eliminar','Finiquito',f?`${f.nombre} · ${f.causalTxt}`:'Finiquito',f?`Total ${fmt(f.total)}`:null,null);toast('Finiquito eliminado; el asiento de la indemnización se mantiene y la ficha conserva su fecha de término')},
+ delLic:async id=>{const o=clone(S.renta.licencias||{});const r=(o.registros||[]).find(x=>x.id===id);o.registros=(o.registros||[]).filter(x=>x.id!==id);await putE('renta/licencias',o);await audit('eliminar','Licencia',r?`${fd(r.desde)} al ${fd(r.hasta)}`:'Registro',r?`${r.dias} día(s)`:'',null);toast('Registro eliminado; recalcula las liquidaciones del mes si corresponde')},
  delLiq:async tid=>{const ym=ymSel();chkBloq(ym);const doc=clone(S.remu[ym]||{});const ol=(doc.liqs||[]).find(l=>l.tid===tid);if(ol)await audit('eliminar','Liquidación',`${ol.nombre} · ${perTxt()}`,`líquido ${fmt(ol.c.liq)}`,null);doc.liqs=(doc.liqs||[]).filter(l=>l.tid!==tid);await putE(`remu/${ym}`,doc)},
  delRegla:async x=>{const [k,rut]=x.split(':');await guardarRegla(k,rut,null);toast('Regla quitada')},
  delBregla:async k=>{await guardarReglaBanco(decodeURIComponent(k),null);toast('Regla quitada')},
