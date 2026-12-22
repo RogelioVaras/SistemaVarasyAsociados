@@ -1,6 +1,6 @@
 /* Partida Doble · Eventos de la página: clics, escritura, cambios y navegación. */
 document.addEventListener('click',async e=>{const c=e.target.closest('[data-confirm]');
- if(c){e.stopPropagation();const key=c.dataset.confirm;if(S.confirm!==key){S.confirm=key;render();return}S.confirm=null;const i=key.indexOf(':');try{await CONFIRM[key.slice(0,i)](key.slice(i+1))}catch(err){}render();return}
+ if(c){e.stopPropagation();const key=c.dataset.confirm;if(S.confirm!==key){S.confirm=key;render();return}S.confirm=null;try{await ejecutarConfirm(key)}catch(err){}render();return}
  const t=e.target.closest('[data-act]');if(!t){if(S.confirm){S.confirm=null;render()}return}
  if(t.disabled)return;S.confirm=null;const fn=A[t.dataset.act];if(!fn)return;
  // El menú lateral se redibuja solo; no hace falta volver a pintar la vista.

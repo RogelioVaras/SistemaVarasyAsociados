@@ -7,6 +7,14 @@ function edDesdeAsiento(a){return{...clone(a),_oldYm:a.fecha.slice(0,7),lineas:(
 function blankEd(){const [d,h]=rango();const f=hoy();return{id:null,numero:null,fecha:enRango(f,[d,h])?f:d,tipo:'Traspaso',glosa:'',lineas:[{cuenta:'',debe:'',haber:'',glosa:''},{cuenta:'',debe:'',haber:'',glosa:''}]}}
 /* Lleva a la pantalla de registro sin recargar si ya se está en ella. */
 function irA(v){if(location.hash.slice(1)!==v)location.hash=v}
+/* Ejecuta la función de CONFIRM de un botón de dos toques (data-confirm). La clave puede ser
+   solo el nombre de la función (infEnvioQuitar) o nombre:argumento (delDoc:compras:abc).
+   Antes se cortaba siempre en los dos puntos y los botones sin argumento no hacían nada. */
+async function ejecutarConfirm(key){
+ const k=String(key||'');const i=k.indexOf(':');
+ const nombre=i<0?k:k.slice(0,i),arg=i<0?'':k.slice(i+1);
+ const fn=CONFIRM[nombre];if(typeof fn==='function')await fn(arg);
+}
 /* Las pantallas de registro se llaman en singular: reg-compra y reg-venta. */
 const regDe=k=>'reg-'+(k==='compras'?'compra':'venta');
 function parseCta(txt){txt=String(txt||'').trim();if(!txt)return'';const code=txt.split(/\s+/)[0];if(cm()[code])return code;const n=norm(txt);const hit=plan().find(c=>norm(c.nombre)===n)||plan().filter(c=>norm(c.nombre).includes(n));return Array.isArray(hit)?(hit.length===1?hit[0].codigo:''):(hit?hit.codigo:'')}
