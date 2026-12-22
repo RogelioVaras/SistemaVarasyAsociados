@@ -82,7 +82,7 @@ function vCostoLaboral(){
  const d=remuCostoAnual(S.anio);const inst=remuInstitAnual(S.anio);
  const kpi=(t,v,s)=>`<div class="kpi"><span>${t}</span><b>${v}</b><small>${s||''}</small></div>`;
  const mesesSin=!d.meses.length;
- return head('Costo laboral',`Año ${S.anio} · costo por mes, por trabajador y cotizaciones por institución`,csvBtn('remuCosto'))+
+ return head('Costo laboral',`Año ${S.anio} · costo por mes, por trabajador y cotizaciones por institución`,`${csvBtn('remuCosto')}<button class="btn sm" data-act="remu-zip-anio">Respaldo del año (ZIP)</button>`)+
  `<div class="kpis">${kpi('Costo empresa del año',fmt(d.tot.costo||0),d.varAnual!==null?`${d.varAnual>0?'+':''}${d.varAnual}% vs ${d.anio-1}`:'Sin año anterior para comparar')}
   ${kpi('Líquido pagado',fmt(d.tot.liq||0),'neto a los trabajadores')}
   ${kpi('Aportes del empleador',fmt(d.tot.aportes||0),'reforma, cesantía y mutual')}

@@ -10,4 +10,7 @@ function autorTxt(x){if(!x||!x.creado)return'';const c=x.creadoPor?quien(x.cread
  if(x.mod&&(x.mod.slice(0,16)!==x.creado.slice(0,16)))t+=` · modificó ${x.modPor?esc(quien(x.modPor)):'—'} el ${fd(x.mod.slice(0,10))}`;return t}
 async function resolverNombres(){if(!S.user||!NEED.size)return;const ids=[...NEED];try{const ps=await S.user.profiles(ids);let ch=false;for(const id of ids){const n=(ps[id]&&ps[id].name)||'';if(n&&S.names[id]!==n){S.names[id]=n;ch=true}}if(ch)render()}catch(e){}}
 function soloDueno(){if(S.owner)return true;toast('Solo el dueño de la empresa puede hacer esto.','err');return false}
+/* Permiso separado de Remuneraciones: el dueño siempre lo tiene; los demás según el permiso del miembro. */
+function permRemu(){if(S.backend!=='supabase'||!S.rol||S.rol==='dueno')return true;return S.remuOk!==false}
+function sinPermRemu(){if(permRemu())return false;toast('Tu usuario no tiene permiso para Remuneraciones. Pídele al dueño que lo active en Administración → Usuarios.','err');return true}
 

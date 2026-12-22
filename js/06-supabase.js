@@ -42,7 +42,7 @@ function crearDbSupabase(sb,uid){
  return{
   doc:path=>({
    get:()=>leerDoc(path),
-   set:async data=>{const row={path,parent:rutaPadre(path),empresa_id:rutaEmpresa(path),data,updated_at:new Date().toISOString(),updated_by:uid};
+   set:async data=>{const row={path,parent:rutaPadre(path),empresa_id:rutaEmpresa(path),data,sensible:/(^|\/)(remu|renta)\//.test(path),updated_at:new Date().toISOString(),updated_by:uid};
     // Se crea la fila y, si ya existía, se actualiza. No se usa upsert a propósito:
     // PostgREST devuelve la fila guardada y, al aplicarle la política de lectura, rechaza
     // el alta de una empresa nueva (todavía no hay membresía). Con insert + update no se
@@ -64,14 +64,14 @@ function crearUserSupabase(sb,uid){return{
  id:async()=>uid,isOwner:async()=>true,can:async()=>null,
  profiles:async ids=>{const out={};ids.forEach(i=>out[i]={name:''});const {data}=await sb.from('perfiles').select('user_id,nombre,email').in('user_id',ids);(data||[]).forEach(p=>{out[p.user_id]={name:p.nombre||p.email||''}});return out}}}
 
-async function cargarRoles(){const {data,error}=await SB.client.from('miembros').select('empresa_id,rol').eq('user_id',S.uid);if(!error){SB.roles={};(data||[]).forEach(r=>SB.roles[r.empresa_id]=r.rol)}}
-function aplicarRol(empId,reintento){if(S.backend!=='supabase')return;const r=SB.roles[empId];S.rol=r||null;S.owner=r==='dueno'||!r;S.ro=r==='lector';
+async function cargarRoles(){const {data,error}=await SB.client.from('miembros').select('empresa_id,rol,remu').eq('user_id',S.uid);if(!error){SB.roles={};SB.remu={};(data||[]).forEach(r=>{SB.roles[r.empresa_id]=r.rol;SB.remu[r.empresa_id]=r.remu})}}
+function aplicarRol(empId,reintento){if(S.backend!=='supabase'){S.remuOk=true;return}const r=SB.roles[empId];S.rol=r||null;S.owner=r==='dueno'||!r;S.ro=r==='lector';S.remuOk=!r||r==='dueno'||((SB.remu||{})[empId]!==false);
  if(empId&&!r&&!reintento)cargarRoles().then(()=>{if(S.empId===empId){aplicarRol(empId,true);render()}})}
 
 /* ---- Accesos por empresa (solo con Supabase) ---- */
-async function cargarMiembros(empId){S.miembros=S.miembros||{};const {data,error}=await SB.client.from('miembros').select('user_id,rol').eq('empresa_id',empId);if(error){S.miembros[empId]={error:error.message};render();return}
+async function cargarMiembros(empId){S.miembros=S.miembros||{};const {data,error}=await SB.client.from('miembros').select('user_id,rol,remu').eq('empresa_id',empId);if(error){S.miembros[empId]={error:error.message};render();return}
  const ids=data.map(m=>m.user_id);const {data:pf}=ids.length?await SB.client.from('perfiles').select('user_id,nombre,email').in('user_id',ids):{data:[]};const mp=Object.fromEntries((pf||[]).map(p=>[p.user_id,p]));
- S.miembros[empId]={lista:data.map(m=>({...m,nombre:(mp[m.user_id]||{}).nombre||'',email:(mp[m.user_id]||{}).email||''}))};render()}
+ S.miembros[empId]={lista:data.map(m=>({...m,remu:m.remu!==false,nombre:(mp[m.user_id]||{}).nombre||'',email:(mp[m.user_id]||{}).email||''}))};render()}
 /* Trae del padrón del SII (vía la función datos-sii) los datos de una empresa por RUT. */
 async function datosSii(rut){let r=null,err=null;
  try{const res=await SB.client.functions.invoke('datos-sii',{body:{rut}});r=res.data;err=res.error}catch(e){err=e}
@@ -113,7 +113,8 @@ function vAccesos(){const e=emp();if(S.backend!=='supabase'||!e)return'';const m
  const inv=(S.invitaciones||{})[e.id];if(!inv)setTimeout(()=>cargarInvitaciones(e.id),0);
  const pend=inv&&inv.lista?inv.lista:[];
  return `<div class="sheet"><div class="sheet-h"><h2>Accesos a ${esc(e.razon)}</h2><span class="sub">Quién puede ver o registrar en esta empresa</span></div>
- <div class="scroll"><table><thead><tr><th>Persona</th><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody>${m.lista.map(x=>`<tr><td>${esc(x.nombre||'—')}${x.user_id===S.uid?' <span class="pill">Tú</span>':''}</td><td class="c">${esc(x.email)}</td><td>${dueno&&x.user_id!==S.uid?`<select id="rol-${x.user_id}" data-save="rol" data-email="${esc(x.email)}">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${x.rol===k?'selected':''}>${t}</option>`).join('')}</select>`:esc(ROLES[x.rol]||x.rol)}</td><td>${dueno&&x.user_id!==S.uid?confirmBtn('delMiembro:'+x.user_id,'Quitar'):''}</td></tr>`).join('')}</tbody></table></div></div>
+ <div class="scroll"><table><thead><tr><th>Persona</th><th>Correo</th><th>Rol</th><th>Remuneraciones</th><th></th></tr></thead><tbody>${m.lista.map(x=>`<tr><td>${esc(x.nombre||'—')}${x.user_id===S.uid?' <span class="pill">Tú</span>':''}</td><td class="c">${esc(x.email)}</td><td>${dueno&&x.user_id!==S.uid?`<select id="rol-${x.user_id}" data-save="rol" data-email="${esc(x.email)}">${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${x.rol===k?'selected':''}>${t}</option>`).join('')}</select>`:esc(ROLES[x.rol]||x.rol)}</td><td>${x.rol==='dueno'?'<span class="pill ok">Siempre</span>':(dueno&&x.user_id!==S.uid?`<button class="btn sm ${x.remu===false?'':'pri'}" data-act="acc-remu" data-user="${x.user_id}" data-val="${x.remu===false?'1':'0'}">${x.remu===false?'Sin acceso':'Con acceso'}</button>`:(x.remu===false?'<span class="pill">Sin acceso</span>':'<span class="pill ok">Con acceso</span>'))}</td><td>${dueno&&x.user_id!==S.uid?confirmBtn('delMiembro:'+x.user_id,'Quitar'):''}</td></tr>`).join('')}</tbody></table></div>
+ <p class="muted" style="font-size:12.5px;margin:10px 16px 14px">La columna <b>Remuneraciones</b> es un permiso aparte del rol: un Editor o Lector sin acceso no ve el menú Remuneraciones ni los datos de sueldos, liquidaciones, vacaciones y finiquitos, y la base de datos también se los oculta. El dueño siempre tiene acceso y puede activarlo o quitarlo con el botón.</p></div>
  <div class="sheet"><div class="sheet-h"><h2>Invitar a una persona</h2><span class="sub">Cualquiera con acceso puede invitar, siempre con un rol igual o menor al suyo</span></div>
  <div class="sheet-b"><div class="form"><label class="wide">Correo de la persona<input id="inv-email" type="email" data-f="inv.email" value="${esc(f.email)}" placeholder="persona@correo.cl"></label><label>Rol<select id="inv-rol" data-f="inv.rol">${rolesOk.map(([k,t])=>`<option value="${k}" ${rolDef===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
  <div class="row" style="margin-top:10px"><button class="btn" data-act="inv-add">Dar acceso</button><span class="muted">Si el correo aún no tiene cuenta, se le envía la invitación por correo y queda aquí abajo hasta que cree su cuenta.</span></div></div>
