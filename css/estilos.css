@@ -148,3 +148,15 @@ body.ro tr.click{cursor:default}
 .login-card h1{font-size:20px;margin:18px 0 12px}
 .login-card .btn.pri{width:100%;padding:10px}
 .login-card .note{margin-bottom:12px}
+/* Buscador en los desplegables de cuentas contables (js/24-combo-cuenta.js).
+   El campo visible reemplaza al select; la lista se cuelga del body con posición fija
+   para que no la corte el scroll de las tablas. */
+.cta-cb{position:relative;display:block;min-width:190px}
+.cta-cb-in{width:100%;padding-right:26px}
+.cta-cb-flecha{position:absolute;right:9px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted);font-size:11px;line-height:1}
+.cta-cb-lista{position:fixed;z-index:1200;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,.22);padding:4px;max-height:280px;overflow-y:auto;font-size:13px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);text-align:left}
+.cta-cb-op{padding:6px 8px;border-radius:5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cta-cb-op:hover,.cta-cb-op.hi{background:var(--accent-soft)}
+.cta-cb-op.sel{font-weight:700}
+.cta-cb-op .cod{font-family:var(--f-num);color:var(--muted);margin-right:6px}
+.cta-cb-vacio{padding:7px 8px;color:var(--muted);font-size:12.5px}

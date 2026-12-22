@@ -82,7 +82,7 @@ function vMayor(){const e=emp();if(!e)return head('Libro mayor','')+noEmp();if(!
  const todosAnios=!!S.mayorTodosAnios;const per=mayorPerTxt();const usadas=mayorCuentas(todosAnios);
  if(S.mayorCta!==MAYOR_TODAS&&(!S.mayorCta||!cm()[S.mayorCta]))S.mayorCta=usadas[0]||plan()[0].codigo;
  const cta=S.mayorCta;
- const sel=`<label class="fl" style="min-width:min(380px,100%)">Cuenta<select id="mayor-cta" data-top="mayor"><option value="${MAYOR_TODAS}"${cta===MAYOR_TODAS?' selected':''}>Todas las cuentas</option>${plan().map(c=>`<option value="${c.codigo}"${c.codigo===cta?' selected':''}>${c.codigo} ${esc(c.nombre)}${usadas.includes(c.codigo)?'':' (sin movimientos)'}</option>`).join('')}</select></label>`;
+ const sel=`<label class="fl" style="min-width:min(380px,100%)">Cuenta<select id="mayor-cta" class="cta-busca" data-top="mayor"><option value="${MAYOR_TODAS}"${cta===MAYOR_TODAS?' selected':''}>Todas las cuentas</option>${plan().map(c=>`<option value="${c.codigo}"${c.codigo===cta?' selected':''}>${c.codigo} ${esc(c.nombre)}${usadas.includes(c.codigo)?'':' (sin movimientos)'}</option>`).join('')}</select></label>`;
  if(cta===MAYOR_TODAS){
   return head('Libro mayor',`${esc(per)} · saldo positivo = deudor, entre paréntesis = acreedor · ${usadas.length} cuenta(s) con movimientos`,csvBtn('mayor'))+
   `<div class="sheet"><div class="sheet-h">${sel}<span class="sub">Las cuentas del plan sin movimientos no se listan.</span></div></div>`+
@@ -128,7 +128,7 @@ function siiLoteCtaOpciones(tipo,sel){
 function siiLoteBarra(tipo,sel){
  const lbl=tipo==='compra'?'Cuenta contable para las seleccionadas':tipo==='venta'?'Cuenta de ingreso para las seleccionadas':'Cuenta de gasto para las seleccionadas';
  const clave=tipo==='compra'?'compSii':tipo==='venta'?'venSii':'honSii';
- return `<div class="row" style="margin:10px 0 0;gap:8px;flex-wrap:wrap;align-items:center"><label class="fl" style="min-width:min(360px,100%)">${lbl}<select id="sii-lote-cta-${tipo}" data-f="${clave}.cta"${S.ro?' disabled':''}>${siiLoteCtaOpciones(tipo,sel)}</select></label><button class="btn pri" data-act="sii-lote-${tipo}"${S.ro?' disabled':''}>Registrar seleccionadas</button><span class="muted" id="sii-lote-n-${tipo}">0 seleccionadas</span></div>`;
+ return `<div class="row" style="margin:10px 0 0;gap:8px;flex-wrap:wrap;align-items:center"><label class="fl" style="min-width:min(360px,100%)">${lbl}<select id="sii-lote-cta-${tipo}" class="cta-busca" data-f="${clave}.cta"${S.ro?' disabled':''}>${siiLoteCtaOpciones(tipo,sel)}</select></label><button class="btn pri" data-act="sii-lote-${tipo}"${S.ro?' disabled':''}>Registrar seleccionadas</button><span class="muted" id="sii-lote-n-${tipo}">0 seleccionadas</span></div>`;
 }
 const siiChk=(tipo,key)=>S.ro?'':`<input type="checkbox" data-sii-chk="${tipo}" value="${esc(key)}" title="Marcar para registrar en lote">`;
 const siiChkAll=tipo=>`<input type="checkbox" data-sii-chk-all="${tipo}" title="Seleccionar todas las no contabilizadas"${S.ro?' disabled':''}>`;
@@ -214,7 +214,7 @@ function vLibro(kind,modo){const reg=modo==='registro';const e=emp();
   ${kind==='compras'?`<label>IVA no recuperable<input id="df-ivanr" class="num" data-f="${kind}.ivaNoRec" value="${esc(f.ivaNoRec)}" inputmode="numeric"></label><label>IVA uso común<input id="df-ivauc" class="num" data-f="${kind}.ivaUC" value="${esc(f.ivaUC)}" inputmode="numeric"></label>`:''}
   ${kind==='ventas'&&[39,41].includes(+f.tipo)?`<label>Cantidad de boletas<input id="df-cant" class="num" data-f="${kind}.cant" value="${esc(f.cant)}" inputmode="numeric"></label>`:''}
   <label>Total<input id="df-total" class="num" data-f="${kind}.total" value="${esc(f.total)}" inputmode="numeric"></label>
-  <label class="wide">Cuenta de ${kind==='compras'?'gasto o activo':'ingreso'}<select id="df-cta" data-f="${kind}.cuenta">${plan().filter(c=>kind==='compras'?!['ING','PAT'].includes(c.grupo):c.grupo==='ING').map(c=>`<option value="${c.codigo}" ${f.cuenta===c.codigo?'selected':''}>${c.codigo} ${esc(c.nombre)}</option>`).join('')}</select></label>
+  <label class="wide">Cuenta de ${kind==='compras'?'gasto o activo':'ingreso'}<select id="df-cta" class="cta-busca" data-f="${kind}.cuenta">${plan().filter(c=>kind==='compras'?!['ING','PAT'].includes(c.grupo):c.grupo==='ING').map(c=>`<option value="${c.codigo}" ${f.cuenta===c.codigo?'selected':''}>${c.codigo} ${esc(c.nombre)}</option>`).join('')}</select></label>
  </div><p class="muted" style="margin:10px 0 0;font-size:12.5px">${kind==='ventas'?'En boletas basta con el total: el neto y el IVA se calculan (19%).':'El IVA se calcula al 19% del neto; puedes corregirlo.'} El total suma exento + neto + IVA${kind==='compras'?' + IVA no recuperable':''}.</p>
  <div class="row" style="margin-top:12px"><button class="btn pri" data-act="doc-save" data-k="${kind}">Guardar documento</button><button class="btn ghost" data-act="doc-cancel" data-k="${kind}">Limpiar formulario</button></div></div></div>`:'';
  const imp=S.showImp[kind]?`<div class="sheet"><div class="sheet-h"><h2>Importar desde el Registro de ${kind==='compras'?'Compras':'Ventas'} (SII)</h2><span class="sub">Descarga el detalle del RCV en CSV y cárgalo aquí</span></div><div class="sheet-b">

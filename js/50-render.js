@@ -30,6 +30,7 @@ function render(){inval();const a=document.activeElement;const id=a&&a.id;let ss
    ?'Tu rol en esta empresa es <b>Lector</b>: puedes revisar los libros y exportarlos, pero no registrar cambios. El dueño te cambia a Editor en Administración → Usuarios.'
    :'No tienes permiso para registrar cambios en esta empresa. Revisa tu rol en Administración → Usuarios; si deberías ser dueño, cierra sesión y entra con la cuenta que creó la empresa.'}</div>`:'')+V();
  if(S.ro)document.querySelectorAll('#view [data-save],#view [data-file],#view [data-f],#view [data-el],#view [data-ed],#view [data-imp]').forEach(el=>{el.disabled=true});
+ ctaCombos();
  if(NEED.size)resolverNombres();
  if(S.f.hon)updHon();
  if(id){const n=document.getElementById(id);if(n){n.focus({preventScroll:true});try{if(ss!=null)n.setSelectionRange(ss,se)}catch(e){}}}
