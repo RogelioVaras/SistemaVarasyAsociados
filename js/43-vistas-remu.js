@@ -20,14 +20,11 @@ function vVacaciones(){
  `<div class="sheet"><div class="sheet-h"><h2>Feriados registrados</h2><span class="sub">${regs.length}</span></div>${regs.length?`<div class="scroll"><table><thead><tr><th>Desde</th><th>Hasta</th><th>Trabajador</th><th class="n">Días</th><th>Nota</th><th></th></tr></thead><tbody>${regs.map(r=>{const t=ts.find(x=>x.id===r.tid)||{};return `<tr><td class="c">${fd(r.desde)}</td><td class="c">${fd(r.hasta)}</td><td>${esc(t.nombre||'(ficha eliminada)')}</td><td class="n">${fz(r.dias)}</td><td>${esc(r.nota||'')}</td><td>${confirmBtn('delVac:'+r.id,'Quitar')}</td></tr>`}).join('')}</tbody></table></div>`:`<div class="empty"><h3>Sin feriados registrados</h3><p>Usa “Registrar feriado” para anotar los días tomados.</p></div>`}</div>`;
 }
 
-function vFiniquitos(){
- const e=emp();if(!e)return head('Finiquitos','')+noEmp();if(!ready())return loading();
- const ts=trabajadores().slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
- const f=S.f.fin;let form='';
- if(f){
-  const t=ts.find(x=>x.id===f.tid);const c=finCausal(f.causal);const avisoAplica=c[3];const fin=finCalc(f);
-  const r=(a,b,st)=>`<tr${st?` class="${st}"`:''}><td>${a}</td><td class="n">${b}</td></tr>`;
-  const det=fin?`<div class="grid2" style="margin-top:12px"><div class="scroll"><table><tbody>
+/* Detalle del cálculo del finiquito: lo comparten la vista y el repintado parcial. */
+function finDetalle(f){
+ const fin=finCalc(f);if(!fin)return '';
+ const r=(a,b,st)=>`<tr${st?` class="${st}"`:''}><td>${a}</td><td class="n">${b}</td></tr>`;
+ return `<div class="grid2" style="margin-top:12px"><div class="scroll"><table><tbody>
    ${r('Trabajador',`${esc(fin.nombre)} · ${rutFmt(fin.rut)}`)}${r('Fecha de término',fd(fin.fechaTermino))}${r('Causal',esc(fin.causalTxt))}
    <tr class="sub"><td>Antigüedad y años para indemnización</td><td></td></tr>
    ${r('Servicio',`${fin.anios} año(s) ${fin.meses} mes(es) ${fin.dias} día(s)`)}${r('Años para indemnización',`${String(fin.aniosFrac).replace('.',',')}${fin.indemLegal&&fin.aniosFrac>fin.tope?` (tope ${fin.tope} años)`:''}`)}${r('Sueldo mensual',fmt(fin.sueldo))}
@@ -36,7 +33,16 @@ function vFiniquitos(){
    ${r(`Feriado legal y proporcional (${String(fin.feriadoDias).replace('.',',')} días)`,fmt(fin.feriadoMonto))}${r(`Remuneración pendiente (${fin.diasPend} días)`,fmt(fin.remPend))}${r('Otros haberes',fmt(fin.otros))}
    <tr class="sub"><td>Total haberes</td><td class="n">${fmt(fin.haberes)}</td></tr>${r('Descuentos',fmt(fin.descuentos))}
    <tr class="tot"><td>Total a pagar</td><td class="n">${fmt(fin.total)}</td></tr></tbody></table></div>
-   <div><p class="muted" style="font-size:12.5px;margin:0">La indemnización se contabiliza como gasto contra Indemnizaciones por pagar (cuentas ${claves().indemnizacionGasto} y ${claves().indemnizacionPagar}). El feriado se calcula con el saldo al ${fd(fin.fechaTermino)}.</p></div></div>`:'';
+   <div><p class="muted" style="font-size:12.5px;margin:0">La indemnización se contabiliza como gasto contra Indemnizaciones por pagar (cuentas ${claves().indemnizacionGasto} y ${claves().indemnizacionPagar}). El feriado se calcula con el saldo al ${fd(fin.fechaTermino)}.</p></div></div>`;
+}
+/* Actualiza solo el recuadro del cálculo sin redibujar el formulario (no se pierde el foco al escribir). */
+function finPintar(){const el=document.getElementById('fin-det');if(el&&S.f&&S.f.fin)el.innerHTML=finDetalle(S.f.fin)}
+function vFiniquitos(){
+ const e=emp();if(!e)return head('Finiquitos','')+noEmp();if(!ready())return loading();
+ const ts=trabajadores().slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+ const f=S.f.fin;let form='';
+ if(f){
+  const t=ts.find(x=>x.id===f.tid);const c=finCausal(f.causal);const avisoAplica=c[3];const fin=finCalc(f);
   form=`<div class="sheet"><div class="sheet-h"><h2>Nuevo finiquito</h2><span class="sub">Se calcula con la ficha vigente y la fecha de término</span></div><div class="sheet-b"><div class="form">
    <label>Trabajador<select data-f="fin.tid"><option value="">Elige…</option>${ts.map(x=>`<option value="${x.id}" ${f.tid===x.id?'selected':''}>${esc(x.nombre)}${x.termino?' (con término)':''}</option>`).join('')}</select></label>
    <label>Fecha de término<input type="date" data-f="fin.fechaTermino" value="${esc(f.fechaTermino||'')}"></label>
@@ -46,7 +52,7 @@ function vFiniquitos(){
    <label>Días trabajados del mes de término<input class="num" data-f="fin.diasPend" value="${esc(f.diasPend??'')}" inputmode="numeric" placeholder="${t?finDiasMes(t,f.fechaTermino||''):''}"></label>
    <label>Otros haberes<input class="num" data-f="fin.otrosHaberes" value="${esc(f.otrosHaberes??'')}" inputmode="numeric"></label>
    <label>Descuentos<input class="num" data-f="fin.descuentos" value="${esc(f.descuentos??'')}" inputmode="numeric"></label>
-  </div>${det}<div class="row" style="margin-top:12px"><button class="btn pri" data-act="fin-save">Guardar finiquito y registrar término</button><button class="btn ghost" data-act="fin-cancel">Cancelar</button></div>
+  </div><div id="fin-det">${fin?finDetalle(f):''}</div><div class="row" style="margin-top:12px"><button class="btn pri" data-act="fin-save">Guardar finiquito y registrar término</button><button class="btn ghost" data-act="fin-cancel">Cancelar</button></div>
   <p class="muted" style="font-size:12.5px;margin:10px 0 0">Al guardar se marca la fecha de término en la ficha del trabajador y se crea el asiento de la indemnización (si corresponde). El feriado y la remuneración pendiente se pagan con el finiquito.</p></div></div>`;
  }
  const lista=finLista().slice().sort((a,b)=>a.fechaTermino<b.fechaTermino?1:-1);

@@ -10,6 +10,7 @@ document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.f){const parts=String(t.dataset.f).split('.');const f=parts[0],k=parts[1];S.f[f]=S.f[f]||{};
   if(parts.length>2){S.f[f][k]=S.f[f][k]&&typeof S.f[f][k]==='object'?S.f[f][k]:{};S.f[f][k][parts[2]]=t.value}
   else S.f[f][k]=t.value;
+  if(f==='fin')finPintar();
   if((f==='compras'||f==='ventas')&&k==='rut'){const rg=reglaDe(f,t.value);if(rg&&S.f[f].cuenta!==rg){S.f[f].cuenta=rg;const sl=$('#df-cta');if(sl){sl.value=rg;ctaComboSync(sl)}}}if(f==='hon'&&k==='rut'){const rg=reglaDe('honorarios',t.value);if(rg&&S.f.hon.cuenta!==rg){S.f.hon.cuenta=rg;const sl=$('#hf-cta');if(sl){sl.value=rg;ctaComboSync(sl)}}}if(f==='compras'||f==='ventas')calcDoc(f,k);if(f==='hon')updHon();if(k==='rut')f==='emp'?autoRutEmp(t):autoRutDoc(f,t);return}
  if(t.dataset.ed){S.ed[t.dataset.ed]=t.value;return}
  if(t.dataset.el){const [i,k]=t.dataset.el.split('.');const l=S.ed.lineas[+i];if(k==='cuenta'){l._txt=t.value;l.cuenta=parseCta(t.value)}else{l[k]=t.value;if(k==='debe'&&t.value)l.haber='';if(k==='haber'&&t.value)l.debe='';const other=document.getElementById(`el-${i}-${k==='debe'?'h':'d'}`);if(other&&t.value)other.value=''}updEdTot();return}
@@ -32,6 +33,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='imp-file-cartola'){const file=t.files&&t.files[0];if(!file)return;t.value='';cartolaLeerArchivo(file);return}
  if(t.id==='imp-file-trab-libro'){const file=t.files&&t.files[0];if(!file)return;t.value='';trabLibroLeerArchivo(file);return}
  if(t.id==='tf-jub'){if(S.f.trab)S.f.trab.jubilado=!!t.checked;render();return}
+ if(t.dataset&&t.dataset.f&&/^fin\.(tid|causal|aviso|fechaTermino)$/.test(t.dataset.f)){if(!S.f.fin)S.f.fin={};S.f.fin[t.dataset.f.split('.')[1]]=t.value;render();return}
  if(t.dataset&&t.dataset.cartolaChkAll!==undefined){for(const c of document.querySelectorAll('input[data-cartola-chk]'))c.checked=!!t.checked;cartolaContarSel();return}
  if(t.dataset&&t.dataset.cartolaChk!==undefined){cartolaContarSel();return}
  // Al salir del campo, el RUT queda con puntos y guion.
