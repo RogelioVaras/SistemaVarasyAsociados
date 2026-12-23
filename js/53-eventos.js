@@ -36,7 +36,13 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.dataset&&t.dataset.f&&/^fin\.(tid|causal|aviso|fechaTermino)$/.test(t.dataset.f)){if(!S.f.fin)S.f.fin={};S.f.fin[t.dataset.f.split('.')[1]]=t.value;render();return}
  if(t.dataset&&t.dataset.cartolaChkAll!==undefined){for(const c of document.querySelectorAll('input[data-cartola-chk]'))c.checked=!!t.checked;cartolaContarSel();return}
  if(t.dataset&&t.dataset.cartolaChk!==undefined){cartolaContarSel();return}
- // Al salir del campo, el RUT queda con puntos y guion.
+ // Todo campo de RUT (ficha, terceros, honorarios, reglas, empresa, líneas del comprobante) queda con puntos y guion al salir del campo.
+ const esCampoRut=t.dataset&&((t.dataset.f&&/\.rut$/i.test(t.dataset.f))||(t.dataset.el&&/\.rut$/i.test(t.dataset.el))||/rut$/i.test(t.id||''));
+ if(esCampoRut&&typeof t.value==='string'){const v=rutFmt(t.value);if(v!==t.value)t.value=v;
+  if(t.dataset.f){const parts=String(t.dataset.f).split('.');S.f[parts[0]]=S.f[parts[0]]||{};S.f[parts[0]][parts[1]]=v}
+  else if(t.dataset.el){const [i,k2]=String(t.dataset.el).split('.');const l=S.ed&&S.ed.lineas&&S.ed.lineas[+i];if(l&&k2==='rut')l.rut=v}
+  if(!['emp-rut','df-rut','emp-reprut'].includes(t.id))return}
+ // Al salir del campo, el RUT de empresa y documento tiene pasos propios (consulta al SII).
  if(t.id==='emp-rut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.rut=v;autoRutEmp(t);return}
  if(t.id==='df-rut'){const v=rutFmt(t.value);t.value=v;const k=String(t.dataset.f||'').split('.')[0];if(S.f[k])S.f[k].rut=v;return}
  if(t.id==='emp-reprut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.repRut=v;return}
