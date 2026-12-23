@@ -65,6 +65,76 @@ function parseTrabajadoresCSV(texto,existentes){
  }
  return{trabajadores:nuevos,omitidos,errores};
 }
+/* ---- Importación desde un libro de remuneraciones antiguo (Excel .xlsx) ---- */
+/* Cabecera del libro: empresa y período (filas de título arriba de la tabla). */
+function trabLibroMeta(rows){
+ let empresa='',periodo='';
+ for(const r of (rows||[]).slice(0,15))for(const c of (r||[])){
+  const s=String(c==null?'':c).trim();
+  let m=s.match(/^PERIODO\s+TRIBUTARIO\s*:\s*(.+)$/i);if(m)periodo=m[1].trim();
+  m=s.match(/^EMPRESA\s*:\s*(.+)$/i);if(m)empresa=m[1].trim();
+ }
+ return{empresa,periodo};
+}
+/* Fecha del libro: dd/mm/aaaa (o dd-mm-aaaa) o número de serie de Excel. */
+function trabFechaCelda(v){
+ const s=String(v==null?'':v).trim();if(!s)return '';
+ if(/^\d{5}([.,]\d+)?$/.test(s)){const n=Math.floor(+s.replace(',','.'));if(n>20000&&n<80000)return new Date(Date.UTC(1899,11,30)+n*86400000).toISOString().slice(0,10)}
+ return parseFecha(s);
+}
+/* Busca la fila de encabezados del libro, arma una ficha por trabajador y devuelve
+   { trabajadores, omitidos, errores:[{fila,motivo}], avisos:[{fila,motivo}], meta }.
+   fila = número de fila real de la planilla (encabezado incluido). Salta las filas sin RUT (títulos y totales). */
+function parseTrabajadoresLibro(rows,existentes){
+ const filas=(rows||[]).map(r=>Array.isArray(r)?r:[]);
+ const clv=s=>norm(s).replace(/[^a-z0-9]+/g,'');
+ let hi=-1,cab=null;
+ for(let i=0;i<Math.min(filas.length,40);i++){const h=filas[i].map(clv);if(h.indexOf('rut')>=0&&(h.indexOf('nombres')>=0||h.indexOf('nombre')>=0||h.indexOf('nombrecompleto')>=0||h.indexOf('apellidopaterno')>=0)){hi=i;cab=h;break}}
+ if(hi<0)return{error:'No encontré la fila de encabezados del libro. Debe traer las columnas R.U.T. y NOMBRES (o NOMBRE COMPLETO).'};
+ const col=(...ns)=>{for(const n of ns){const i=cab.indexOf(clv(n));if(i>=0)return i}return -1};
+ const c={rut:col('R.U.T.','RUT','RUT trabajador'),nombres:col('NOMBRES','NOMBRE'),apP:col('APELLIDO PATERNO','APELLIDOS'),apM:col('APELLIDO MATERNO'),nombre:col('NOMBRE COMPLETO','NOMBRE TRABAJADOR'),cargo:col('CARGO'),contrato:col('TIPO DE CONTRATO','CONTRATO'),ingreso:col('FECHA DE INICIO CONTRATO','FECHA INGRESO','FECHA DE INGRESO','INGRESO'),termino:col('FECHA DE TERMINO CONTRATO','FECHA TERMINO','FECHA DE TERMINO','TERMINO'),jornada:col('JORNADA SEMANAL (HORAS)','JORNADA SEMANAL','JORNADA','HORAS SEMANALES'),tipoJornada:col('TIPO DE JORNADA'),afp:col('N. AFP','N AFP','AFP'),salud:col('N. SALUD','N SALUD','SALUD'),isapre:col('ISAPRE'),plan:col('PLAN PACTADO (UF)','PLAN PACTADO','PLAN UF'),sueldo:col('SUELDO BASE CONTRATO','SUELDO BASE MENSUAL','SUELDO BASE','SUELDO'),colacion:col('COLACION CONTRATO','COLACION MENSUAL','COLACION'),mov:col('MOVILIZACION CONTRATO','MOVILIZACION MENSUAL','MOVILIZACION'),cargas:col('CARGAS FAMILIARES','CARGAS'),tramo:col('TRAMO ASIGNACION FAMILIAR','TRAMO'),email:col('CORREO','CORREO ELECTRONICO','EMAIL'),grat:col('GRATIFICACION')};
+ if(c.rut<0||c.sueldo<0||(c.nombres<0&&c.nombre<0))return{error:'Faltan columnas obligatorias: R.U.T., NOMBRES (o NOMBRE COMPLETO) y SUELDO BASE CONTRATO.'};
+ const P=prevP();const afps=Object.keys(P.afp);const defAfp=afps.includes('Habitat')?'Habitat':afps[0];
+ const usados=new Set((existentes||[]).map(t=>rutClean(t.rut)));const nuevos=[];const errores=[];const avisos=[];let omitidos=0;
+ const val=(r,i)=>i>=0?String(r[i]==null?'':r[i]).trim():'';
+ for(let k=hi+1;k<filas.length;k++){
+  const r=filas[k];const fila=k+1;const rutRaw=val(r,c.rut);
+  if(!rutRaw)continue;
+  if(!rutOk(rutRaw)){errores.push({fila,motivo:`RUT inválido (${rutRaw})`});continue}
+  const rut=rutClean(rutRaw);
+  if(usados.has(rut)){omitidos++;continue}
+  let nombre=[val(r,c.nombres),val(r,c.apP),val(r,c.apM)].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+  if(!nombre)nombre=val(r,c.nombre).replace(/\s+/g,' ');
+  if(!nombre){errores.push({fila,motivo:'Falta el nombre'});continue}
+  const sueldo=Math.round(pn(val(r,c.sueldo)));
+  if(sueldo<=0){errores.push({fila,motivo:'El sueldo base de contrato debe ser mayor que cero'});continue}
+  const email=val(r,c.email).toLowerCase();
+  if(email&&!emailOk(email)){errores.push({fila,motivo:`Correo inválido (${email})`});continue}
+  const ingTxt=val(r,c.ingreso);const ingreso=ingTxt?trabFechaCelda(ingTxt):'';
+  if(ingTxt&&!ingreso){errores.push({fila,motivo:`Fecha de ingreso inválida (${ingTxt})`});continue}
+  const terTxt=val(r,c.termino);const termino=terTxt?trabFechaCelda(terTxt):'';
+  if(terTxt&&!termino){errores.push({fila,motivo:`Fecha de término inválida (${terTxt})`});continue}
+  const conTxt=norm(val(r,c.contrato));
+  const contrato=!conTxt?'indefinido':conTxt.includes('indef')?'indefinido':(conTxt.includes('plazo')||conTxt.includes('fijo')||conTxt.includes('obra'))?'plazo_fijo':'';
+  if(!contrato){errores.push({fila,motivo:`Contrato no reconocido (${val(r,c.contrato)})`});continue}
+  const notas=[];if(!ingTxt)notas.push('sin fecha de ingreso en el libro: complétala en la ficha');
+  let jornada=+String(val(r,c.jornada)).replace(',','.')||0;
+  if(!jornada){jornada=+String(P.jornada);if(norm(val(r,c.tipoJornada)).includes('parcial'))notas.push(`jornada parcial: quedó con ${P.jornada} horas por defecto, revísala`)}
+  const gratTxt=norm(val(r,c.grat));const grat=(gratTxt.includes('ning')||gratTxt.includes('no paga'))?'ninguna':'art50';
+  const afpTxt=val(r,c.afp);let afp='';
+  if(!afpTxt){afp=defAfp;notas.push(`sin AFP en el libro: quedó ${defAfp}, revísala`)}
+  else{const nv=norm(afpTxt);afp=afps.find(a=>norm(a)===nv)||afps.find(a=>nv.includes(norm(a))||norm(a).includes(nv))||'';
+   if(!afp){afp=defAfp;notas.push(`AFP "${afpTxt}" no reconocida: quedó ${defAfp}, revísala`)}}
+  const salTxt=val(r,c.salud);let salud='fonasa',isapre='',planUF=0;
+  if(salTxt&&!norm(salTxt).includes('fon')){salud='isapre';isapre=val(r,c.isapre)||salTxt;planUF=+String(val(r,c.plan)).replace(',','.')||0;if(!planUF)notas.push('Isapre sin plan pactado (UF) en el libro: ingrésalo en la ficha')}
+  const tramo=val(r,c.tramo).toUpperCase();
+  if(tramo&&!['A','B','C','D'].includes(tramo)){errores.push({fila,motivo:`Tramo inválido (${tramo}): usa A, B, C o D`});continue}
+  nuevos.push({id:uid(),rut,nombre,email,cargo:val(r,c.cargo),ingreso,termino,contrato,jornada,sueldo,grat,afp,salud,isapre:salud==='isapre'?isapre:'',planUF,colacion:Math.round(pn(val(r,c.colacion))),movilizacion:Math.round(pn(val(r,c.mov))),cargas:Math.round(pn(val(r,c.cargas))),tramo});
+  for(const n of notas)avisos.push({fila,motivo:`${nombre}: ${n}`});
+  usados.add(rut);
+ }
+ return{trabajadores:nuevos,omitidos,errores,avisos,meta:trabLibroMeta(filas)};
+}
 function tramoAuto(renta){const a=prevP().asig;for(let i=0;i<a.length;i++)if(renta<=a[i][0])return 'ABC'[i];return 'D'}
 const asigMonto=t=>{const a=prevP().asig;const i='ABC'.indexOf(t);return i>=0&&a[i]?a[i][1]:0};
 function calcLiq(t,l,ym){const P=prevP();const UF=ufMes(ym),UTM=utm(ym);

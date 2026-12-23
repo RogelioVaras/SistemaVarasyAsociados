@@ -54,6 +54,20 @@ async function siiLoteEjecutar(tipo){
  toast(siiLoteAviso(tipo,r),r.guardados?'':'err');
 }
 /* Importación de cartolas: lee el archivo elegido y guarda los movimientos tildados. */
+/* Libro de remuneraciones antiguo (.xlsx): lee el Excel y crea las fichas de sus trabajadores. */
+async function trabLibroLeerArchivo(file){
+ try{
+  const u8=new Uint8Array(await file.arrayBuffer());
+  const rows=await carXlsxRowsDe(u8);
+  const r=parseTrabajadoresLibro(rows,trabajadores());
+  if(r.error){S.f.trabLibro={error:r.error,meta:trabLibroMeta(rows)};toast(r.error,'err');render();return}
+  if(r.trabajadores.length)await guardarTrab(clone(trabajadores()).concat(r.trabajadores));
+  S.f.trabLibro={ok:r.trabajadores.length,omitidos:r.omitidos,errores:r.errores,avisos:r.avisos,meta:r.meta};
+  S.showImp.trabLibro=true;
+  toast(r.trabajadores.length?`${r.trabajadores.length} trabajador(es) creado(s) desde el libro${r.omitidos?`, ${r.omitidos} omitido(s)`:''}${r.errores.length?`, ${r.errores.length} con error`:''}`:(r.errores.length?'No se creó ninguno: revisa los errores.':'No hay trabajadores nuevos para crear.'),r.trabajadores.length?'':'err');
+ }catch(e){S.f.trabLibro={error:(e&&e.message)||'No se pudo leer el archivo.',meta:{}};toast((e&&e.message)||'No se pudo leer el archivo.','err')}
+ render();
+}
 async function cartolaLeerArchivo(file){
  S.f.cartola=null;S.f.cartolaProg='';S.busy=true;render();
  const avisar=m=>{S.f.cartolaProg=m||'';const el=document.getElementById('cartola-prog');if(el)el.textContent=S.f.cartolaProg};
@@ -286,7 +300,8 @@ const A={
    const last=`${ym}-${pad(new Date(S.anio,m,0).getDate())}`;const a={id:ex?ex.id:uid(),numero:ex?ex.numero:nextNum(String(S.anio)),fecha:last,tipo:'Ajuste',glosa:`Depreciación ${MESES[m-1].toLowerCase()} ${S.anio}`,lineas:[{cuenta:k.depGasto,debe:v,haber:0},{cuenta:k.depAcum,debe:0,haber:v}],origen:{kind:'dep',ym}};
    await guardarAsiento(a,ex?ymDeAsiento(ex.id):null);n++}
   toast(n?`${n} asiento(s) de depreciación generados o actualizados`:'La depreciación ya estaba al día')},
- 'trab-imp-toggle':()=>{S.showImp.trab=!S.showImp.trab;S.f.trabImp=null},
+ 'trab-imp-toggle':()=>{S.showImp.trab=!S.showImp.trab;S.showImp.trabLibro=false;S.f.trabImp=null},
+ 'trab-libro-toggle':()=>{S.showImp.trabLibro=!S.showImp.trabLibro;S.showImp.trab=false;S.f.trabLibro=null},
  'trab-plantilla':()=>saveFile('plantilla-trabajadores.csv','\uFEFF'+TRAB_CSV_EJEMPLO+'\r\n'),
  'trab-imp':async()=>{const el=document.getElementById('imp-txt-trab');const texto=((el&&el.value)||'').trim()||(S.imp.trab||'');
   if(!texto.trim()){toast('Sube o pega el listado de trabajadores.','err');return}
