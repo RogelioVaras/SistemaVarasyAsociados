@@ -34,7 +34,7 @@ const VIEWS=[
  ['Registros',[['clientes','Clientes'],['proveedores','Proveedores'],['reg-compra','Factura de compra'],['reg-venta','Factura de venta'],['reg-honorarios','Boleta de honorarios'],['buzon','Buzón de facturas'],['comprobante','Comprobante contable'],['activo','Activo fijo']]],
  ['Libros contables',[['diario','Libro diario'],['mayor','Libro mayor'],['compras','Libro de compras'],['ventas','Libro de ventas'],['honorarios','Libro de honorarios']]],
  ['Tesorería',[['ctacte','Cuentas corrientes'],['banco','Conciliación bancaria'],['conc-estado','Estado conciliación']]],
- ['Remuneraciones',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización'],['env-liq','Enviar liquidaciones'],['vacaciones','Vacaciones'],['finiquitos','Finiquitos'],['licencias','Licencias'],['costo-laboral','Costo laboral']]],
+ ['Remuneraciones',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización'],['env-liq','Enviar liquidaciones'],['vacaciones','Vacaciones'],['finiquitos','Finiquitos'],['licencias','Licencias'],['costo-laboral','Costo laboral'],['remu-descargas','Descargables']]],
  ['Impuestos y cierre',[['iva','IVA y F29'],['informe-iva','Informe de IVA'],['renta','Renta anual'],['cierre','Cierre y apertura']]],
  ['Reportes',[['cobrar','Facturas por cobrar'],['pagar','Facturas por pagar'],['honPagar','Boletas de honorarios por pagar'],['balance','Balance 8 columnas'],['eeff','Estados financieros']]],
  ['Administración',[['empresas','Empresas'],['usuarios','Usuarios'],['plan','Plan de cuentas'],['historial','Historial de cambios']]]

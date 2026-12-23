@@ -72,12 +72,16 @@ function cuadreF29Iu(ym){
  return{ym,remu,app,f29,fuente:f29===null?'F29 estimado por la app':'F29 según el SII',dif:remu-ref,ok:Math.abs(remu-ref)<1};
 }
 
+/* ---- Libro en Excel con la empresa y el RUT en la esquina superior izquierda ---- */
+function libroTituloRows(rows,e){e=e||emp()||{};return [[e.razon||''],[e.rut?'RUT '+rutFmt(e.rut):''],[],...rows]}
+function xlsxLibroRemu(rows,e){return xlsxBytes(libroTituloRows(rows,e),'Libro de remuneraciones')}
 /* ---- Respaldos ZIP por período ---- */
 function respaldoMes(ym){
  const e=emp()||{};const doc=(S.remu||{})[ym]||{};const liqs=doc.liqs||[];if(!liqs.length)return null;
  const archivos=[];const hdr=['RUT','Nombre','Días','Sueldo','Horas extra','Bonos','Gratificación','Imponible','No imponible','AFP','Salud','Cesantía','Impuesto único','Anticipos','Otros descuentos','Líquido','Aportes empleador','Costo empresa'];
  const rows=[hdr,...liqs.map(l=>{const c=l.c||{};return [rutFmt(l.rut),l.nombre,c.dias,c.prop,c.hx,c.bonos,c.grat,c.imp,c.noImp,c.afp,c.salud,c.afcT,c.iu,c.ant,c.od,c.liq,c.aportes,c.costo]})];
  archivos.push([`libro_remuneraciones_${ym}.csv`,csvPlano(rows)]);
+ archivos.push([`libro_remuneraciones_${ym}.xlsx`,xlsxLibroRemu(rows,e)]);
  for(const l of liqs){const r=(typeof repLiq==='function')?repLiq(ym,l.tid):null;if(r)archivos.push([`liquidaciones/${rutClean(l.rut)}_${ym}.pdf`,pdfReport(r.rep)])}
  archivos.push([`datos_remuneraciones_${ym}.json`,JSON.stringify({empresa:{razon:e.razon||'',rut:e.rut||''},periodo:ym,generado:new Date().toISOString(),uf:ufMes(ym),utm:utm(ym),parametros:prevP(),documento:doc},null,1)]);
  const ex=asientos().find(a=>a.origen&&a.origen.kind==='remu'&&a.origen.ym===ym);
@@ -93,6 +97,7 @@ function respaldoAnio(anio){
  const archivos=[];const hdr=['Mes','RUT','Nombre','Días','Sueldo base proporcional','Horas extra','Bonos','Gratificación','Imponible','No imponible','AFP','Salud','Cesantía','Impuesto único','Anticipos','Otros descuentos','Líquido','Aportes empleador','Costo empresa'];
  const rows=[hdr];for(const {m,liqs} of meses)for(const l of liqs){const c=l.c||{};rows.push([MESES[m-1],rutFmt(l.rut),l.nombre,c.dias,c.prop,c.hx,c.bonos,c.grat,c.imp,c.noImp,c.afp,c.salud,c.afcT,c.iu,c.ant,c.od,c.liq,c.aportes,c.costo])}
  archivos.push([`libro_remuneraciones_${anio}.csv`,csvPlano(rows)]);
+ archivos.push([`libro_remuneraciones_${anio}.xlsx`,xlsxLibroRemu(rows,e)]);
  const d=remuCostoAnual(anio);const cr=[['Mes','Trabajadores','Haberes','Líquido','Aportes empleador','Horas extra','Costo empresa','Var. % mes anterior']];d.meses.forEach(x=>cr.push([MESES[x.m-1],x.liqs.length,x.T.hab||0,x.T.liq||0,x.T.aportes||0,x.T.hx||0,x.T.costo||0,x.varPct==null?'':x.varPct]));archivos.push([`costo_laboral_${anio}.csv`,csvPlano(cr)]);
  const inst=remuInstitAnual(anio);const ir=[['Institución',...inst.mesesPresentes.map(m=>MESES[m-1]),'Total año']];inst.lista.forEach(x=>ir.push([x.nombre,...inst.mesesPresentes.map(m=>x.meses[m-1]),x.total]));ir.push(['Total',...inst.mesesPresentes.map(m=>inst.meses[m]),inst.total]);archivos.push([`instituciones_${anio}.csv`,csvPlano(ir)]);
  const gs=dj1887(anio);const dr=[['RUT','Nombre',...MESES,'Renta neta','Impuesto único']];gs.forEach(g=>dr.push([rutFmt(g.rut),g.nombre,...g.mes.map(v=>Math.round(v)),g.trib,g.iu]));archivos.push([`dj1887_${anio}.csv`,csvPlano(dr)]);

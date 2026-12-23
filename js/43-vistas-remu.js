@@ -82,7 +82,7 @@ function vCostoLaboral(){
  const d=remuCostoAnual(S.anio);const inst=remuInstitAnual(S.anio);
  const kpi=(t,v,s)=>`<div class="kpi"><span>${t}</span><b>${v}</b><small>${s||''}</small></div>`;
  const mesesSin=!d.meses.length;
- return head('Costo laboral',`Año ${S.anio} · costo por mes, por trabajador y cotizaciones por institución`,`${csvBtn('remuCosto')}<button class="btn sm" data-act="remu-zip-anio">Respaldo del año (ZIP)</button>`)+
+ return head('Costo laboral',`Año ${S.anio} · costo por mes, por trabajador y cotizaciones por institución`,`<a class="btn sm" href="#remu-descargas">Descargar en Descargables</a>`)+
  `<div class="kpis">${kpi('Costo empresa del año',fmt(d.tot.costo||0),d.varAnual!==null?`${d.varAnual>0?'+':''}${d.varAnual}% vs ${d.anio-1}`:'Sin año anterior para comparar')}
   ${kpi('Líquido pagado',fmt(d.tot.liq||0),'neto a los trabajadores')}
   ${kpi('Aportes del empleador',fmt(d.tot.aportes||0),'reforma, cesantía y mutual')}
@@ -98,4 +98,29 @@ function vCostoLaboral(){
  ${inst.lista.map(x=>`<tr><td>${esc(x.nombre)}</td>${inst.mesesPresentes.map(m=>`<td class="n">${fz(x.meses[m-1])}</td>`).join('')}<td class="n"><b>${fmt(x.total)}</b></td></tr>`).join('')}
  <tr class="tot"><td>Total a pagar a instituciones</td>${inst.mesesPresentes.map(m=>`<td class="n">${fmt(inst.meses[m-1])}</td>`).join('')}<td class="n">${fmt(inst.total)}</td></tr>
  </tbody></table></div>`:'<div class="empty">Sin datos de cotizaciones.</div>'}</div>`;
+}
+
+/* Descargables de remuneraciones: todos los archivos que se bajan del período y del año
+   (libro, LRE, Previred, respaldo ZIP, liquidaciones PDF, DJ 1887 y costo laboral) en un solo lugar. */
+function vRemuDescargas(){
+ const e=emp();if(!e)return head('Descargables','')+noEmp();if(!ready())return loading();
+ const Ti='Descargables de remuneraciones';const anio=S.anio;const ym=S.mes?ymSel():null;
+ const liqs=ym?((S.remu[ym]||{}).liqs||[]).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)):null;
+ const dj=dj1887(anio);
+ const sinMes=`<div class="note warn">Elige un mes en la barra de arriba para ver los archivos del período: libro de remuneraciones, LRE, nómina Previred, respaldo ZIP y las liquidaciones en PDF.</div>`;
+ const libro=(!ym?'':!liqs.length?`<div class="note warn">No hay liquidaciones en ${esc(mesYmTxt(ym))}.</div>`:
+  `<div class="sheet"><div class="sheet-h"><div><h2>Libro de remuneraciones · ${esc(mesYmTxt(ym))}</h2><span class="sub">${liqs.length} trabajador(es) · ${esc(e.razon||'')}</span></div><div class="row">${csvBtn('remu')}</div></div></div>`);
+ const cierre=(liqs&&liqs.length)?`<div class="sheet"><div class="sheet-h"><div><h2>Cierre del período: LRE, Previred y respaldo</h2><span class="sub">Archivos listos para subir y respaldo completo del mes</span></div></div><div class="sheet-b"><div class="grid2">
+  <div><p style="margin:0 0 8px"><b>Libro de Remuneraciones Electrónico (DT)</b><br><span class="muted" style="font-size:12.5px">CSV con encabezados del Suplemento LRE, nombre ${esc(rutClean(e.rut)||'empresa')}_${ym.replace('-','')}.csv. Se sube en Mi DT → LRE.</span></p><button class="btn" data-act="remu-lre">Descargar LRE</button></div>
+  <div><p style="margin:0 0 8px"><b>Nómina Previred</b><br><span class="muted" style="font-size:12.5px">TXT estándar largo variable (105 campos separados por punto y coma).</span></p><button class="btn" data-act="remu-previred">Descargar nómina Previred</button></div>
+  <div><p style="margin:0 0 8px"><b>Respaldo del mes</b><br><span class="muted" style="font-size:12.5px">ZIP con libro (CSV y Excel), liquidaciones en PDF, datos completos, asiento contable y cotizaciones.</span></p><button class="btn" data-act="remu-zip">Descargar respaldo ZIP</button></div>
+ </div><p class="muted" style="font-size:12px;margin:10px 0 0">En la LRE la región y comuna se completan con 13 y 13101 si la empresa no las tiene configuradas; revísalas si tu empresa está en otra región. Previred toma el sexo de la ficha del trabajador y te avisa si falta.</p></div></div>`:'';
+ const pdfs=(liqs&&liqs.length)?`<div class="sheet"><div class="sheet-h"><div><h2>Liquidaciones del mes en PDF</h2><span class="sub">${esc(mesYmTxt(ym))} · una por trabajador</span></div></div><div class="scroll"><table><thead><tr><th>Trabajador</th><th class="n">Líquido</th><th></th></tr></thead><tbody>${liqs.map(l=>`<tr><td><b>${esc(l.nombre)}</b><br><span class="c">${rutFmt(l.rut)}</span></td><td class="n">${fmt((l.c||{}).liq)}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${canDl()?`<button class="btn sm" data-act="pdf" data-what="liq" data-id="${l.tid}">PDF</button>`:''}</div></td></tr>`).join('')}</tbody></table></div></div>`:'';
+ const djSec=`<div class="sheet"><div class="sheet-h"><div><h2>DJ 1887 · año ${anio}</h2><span class="sub">${dj.length} trabajador(es) con renta en el año</span></div><div class="row">${csvBtn('dj1887')}<button class="btn sm" data-act="dj1887-sii">CSV formato SII</button></div></div></div>`;
+ const anual=`<div class="sheet"><div class="sheet-h"><div><h2>Del año ${anio}</h2><span class="sub">Respaldo anual y costo laboral</span></div></div><div class="sheet-b"><div class="grid2">
+  <div><p style="margin:0 0 8px"><b>Respaldo del año</b><br><span class="muted" style="font-size:12.5px">ZIP con el libro del año (CSV y Excel), costo laboral, instituciones, DJ 1887 y datos completos.</span></p><button class="btn" data-act="remu-zip-anio">Respaldo del año (ZIP)</button></div>
+  <div><p style="margin:0 0 8px"><b>Costo laboral</b><br><span class="muted" style="font-size:12.5px">Costo por mes, por trabajador y cotizaciones por institución.</span></p><div class="row">${csvBtn('remuCosto')}</div></div>
+ </div></div></div>`;
+ return head(Ti,`Año ${anio}${ym?` · ${esc(mesYmTxt(ym))}`:''} · solo descargas de remuneraciones`,`<a class="btn" href="#remu">Volver a Remuneraciones</a>`)+
+  (ym?'':sinMes)+libro+cierre+pdfs+djSec+anual;
 }
