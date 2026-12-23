@@ -83,7 +83,7 @@ function respaldoMes(ym){
  const ex=asientos().find(a=>a.origen&&a.origen.kind==='remu'&&a.origen.ym===ym);
  if(ex){const ar=[['Cuenta','Nombre','Debe','Haber'],...ex.lineas.map(x=>[x.cuenta,ctaNom(x.cuenta),x.debe||0,x.haber||0]),['Total','',sum(ex.lineas,x=>+x.debe||0),sum(ex.lineas,x=>+x.haber||0)]];
   archivos.push([`asiento_contable_${ym}.csv`,csvPlano([[`Asiento N° ${ex.numero} · ${ex.fecha} · ${ex.glosa}`],...ar])])}
- const inst={};for(const l of liqs){const c=l.c||{};inst['AFP '+l.afp]=(inst['AFP '+l.afp]||0)+c.afp+c.ref;inst[l.salud]=(inst[l.salud]||0)+c.salud;inst['Seguro de cesantía (AFC)']=(inst['Seguro de cesantía (AFC)']||0)+c.afcT+c.afcE;inst['Mutual de seguridad']=(inst['Mutual de seguridad']||0)+c.mut}
+ const inst={};for(const l of liqs){const c=l.c||{};if(!esSinAfp(l.afp)&&!l.jubilado)inst['AFP '+l.afp]=(inst['AFP '+l.afp]||0)+c.afp+c.ref;inst[l.salud]=(inst[l.salud]||0)+c.salud;inst['Seguro de cesantía (AFC)']=(inst['Seguro de cesantía (AFC)']||0)+c.afcT+c.afcE;inst['Mutual de seguridad']=(inst['Mutual de seguridad']||0)+c.mut}
  archivos.push([`cotizaciones_${ym}.csv`,csvPlano([['Institución','Monto'],...Object.entries(inst).filter(([,v])=>v).map(([k,v])=>[k,Math.round(v)])])]);
  const bytes=zipArmar(archivos);
  return{nombre:`respaldo_remuneraciones_${rutClean(e.rut)||'empresa'}_${ym}.zip`,bytes,archivos:archivos.map(a=>a[0])};

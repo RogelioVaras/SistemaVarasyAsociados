@@ -127,7 +127,7 @@ function remuCostoAnual(anio){
 function remuInstitAnual(anio){
  const ms=remuMesesAnio(anio);const cols={};
  const add=(nombre,mi,v)=>{if(!v)return;const c=cols[nombre]||(cols[nombre]={meses:Array(12).fill(0),total:0});c.meses[mi]+=v;c.total+=v};
- for(const {m,liqs} of ms)for(const l of liqs){const c=l.c||{};add('AFP '+l.afp,m-1,(c.afp||0)+(c.ref||0));add(l.salud||'Salud',m-1,c.salud||0);add('Seguro de cesantía (AFC)',m-1,(c.afcT||0)+(c.afcE||0));add('Mutual de seguridad',m-1,c.mut||0)}
+ for(const {m,liqs} of ms)for(const l of liqs){const c=l.c||{};if(!esSinAfp(l.afp)&&!l.jubilado)add('AFP '+l.afp,m-1,(c.afp||0)+(c.ref||0));add(l.salud||'Salud',m-1,c.salud||0);add('Seguro de cesantía (AFC)',m-1,(c.afcT||0)+(c.afcE||0));add('Mutual de seguridad',m-1,c.mut||0)}
  const orden=['AFP','Fonasa','Isapre','Seguro','Mutual'];
  const lista=Object.entries(cols).map(([nombre,v])=>({nombre,...v})).sort((a,b)=>{const ia=orden.findIndex(o=>a.nombre.startsWith(o)),ib=orden.findIndex(o=>b.nombre.startsWith(o));return((ia<0?9:ia)-(ib<0?9:ib))||a.nombre.localeCompare(b.nombre)});
  const meses=Array.from({length:12},(_,i)=>sum(lista,x=>x.meses[i]));

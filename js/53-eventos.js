@@ -31,6 +31,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  // Cartola bancaria: archivo elegido y casillas de la vista previa.
  if(t.id==='imp-file-cartola'){const file=t.files&&t.files[0];if(!file)return;t.value='';cartolaLeerArchivo(file);return}
  if(t.id==='imp-file-trab-libro'){const file=t.files&&t.files[0];if(!file)return;t.value='';trabLibroLeerArchivo(file);return}
+ if(t.id==='tf-jub'){if(S.f.trab)S.f.trab.jubilado=!!t.checked;render();return}
  if(t.dataset&&t.dataset.cartolaChkAll!==undefined){for(const c of document.querySelectorAll('input[data-cartola-chk]'))c.checked=!!t.checked;cartolaContarSel();return}
  if(t.dataset&&t.dataset.cartolaChk!==undefined){cartolaContarSel();return}
  // Al salir del campo, el RUT queda con puntos y guion.
