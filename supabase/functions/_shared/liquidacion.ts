@@ -96,7 +96,7 @@ export function repLiqPDF(empresa: any, trabajador: any, l: any, ym: string): { 
   const per = `${MESES[Number(ym.slice(5, 7)) - 1] || ''} ${ym.slice(0, 4)}`.trim();
   const c = l.c || {}; const t = trabajador || {}; const rows: any[] = [];
   const r = (a: any, b: any, st?: string) => { if (b || st) rows.push({ style: st, cells: [a, typeof b === 'number' ? F(b) : b] }); };
-  r('Trabajador', `${l.nombre} · RUT ${rutFmt(l.rut)}`); r('Cargo', l.cargo || '—'); r('Fecha de ingreso', t.ingreso ? fd(t.ingreso) : '—');
+  rows.push({ cells: [`Trabajador: ${l.nombre}`, `RUT ${rutFmt(l.rut)}`] }); r('Cargo', l.cargo || '—'); r('Fecha de ingreso', t.ingreso ? fd(t.ingreso) : '—');
   r('Contrato', l.contrato === 'plazo_fijo' ? 'Plazo fijo' : 'Indefinido'); r('Previsión', `AFP ${l.afp} · ${l.salud}`); r('Días trabajados', String(c.dias)); rows.push({ style: 'gap' });
   r('Haberes imponibles', '', 'sub'); r('Sueldo base proporcional', c.prop); r(`Horas extra (${l.hx || 0} h)`, c.hx); r('Bonos', c.bonos); r('Gratificación legal', c.grat); r('Total imponible', c.imp, 'sub');
   r('Haberes no imponibles', '', 'sub'); r('Colación', c.col); r('Movilización', c.mov); r(`Asignación familiar (tramo ${c.tramo})`, c.asig); r('Otros haberes', c.onI); r('Total haberes', c.hab, 'tot'); rows.push({ style: 'gap' });
