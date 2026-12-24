@@ -2,7 +2,7 @@
 /* ---- Honorarios ---- */
 const TASA_HON={2023:13.75,2024:13.75,2025:14.5,2026:15.25,2027:16};const tasaHon=y=>TASA_HON[y]??(y>=2028?17:13);
 const honDe=()=>Object.entries(S.rcv).flatMap(([ym,v])=>((v&&v.honorarios)||[]).map(h=>({...h,_ym:ym})));
-function asientoHon(h,numero){const k=claves();const L=[{cuenta:h.cuenta||k.honGasto,debe:h.bruto,haber:0}];if(h.retenida!==false&&h.ret)L.push({cuenta:k.honRet,debe:0,haber:h.ret});
+function asientoHon(h,numero){const k=claves();const ctaG=h.cuenta||k.honGasto;const L=[{cuenta:ctaG,debe:h.bruto,haber:0,...(h.cc&&grupoRes(ctaG)?{cc:String(h.cc)}:{})}];if(h.retenida!==false&&h.ret)L.push({cuenta:k.honRet,debe:0,haber:h.ret});
  L.push({cuenta:k.honPagar,debe:0,haber:h.bruto-(h.retenida!==false?h.ret:0),...(h.rut?{rut:h.rut,ref:String(h.numero)}:{})});
  return{id:h.asientoId||uid(),numero,fecha:h.fecha,tipo:'Traspaso',glosa:`Boleta honorarios N°${h.numero} ${h.nombre||''}`.trim(),lineas:L,origen:{kind:'honorarios',hid:h.id}}}
 async function guardarHon(h,oldYm){chkBloq(h.fecha,oldYm);const y=h.fecha.slice(0,7);const prev=honDe().find(x=>x.id===h.id);

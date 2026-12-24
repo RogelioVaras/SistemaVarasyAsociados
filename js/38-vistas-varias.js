@@ -24,7 +24,7 @@ function vReglasHon(){const g=(((emp()||{}).reglas)||{}).honorarios||{};const n=
  return `<div class="sheet"><div class="sheet-h"><div><h2>Reglas de cuenta por prestador</h2><span class="sub">${n} regla(s) · se aprenden solas cuando cambias la cuenta de una boleta</span></div></div><div class="scroll"><table><thead><tr><th>RUT</th><th>Nombre</th><th>Cuenta</th><th></th></tr></thead><tbody>
  ${Object.entries(g).map(([rut,c])=>`<tr><td class="c">${rutFmt(rut)}</td><td>${esc(nom[rut]||'')}</td><td><select id="rgh-${esc(rut)}" class="cta-busca" data-save="regla" data-k="honorarios" data-rut="${esc(rut)}">${ctas.map(x=>`<option value="${x.codigo}" ${x.codigo===c?'selected':''}>${x.codigo} ${esc(x.nombre)}</option>`).join('')}</select></td><td>${confirmBtn(`delRegla:honorarios:${rut}`,'Quitar')}</td></tr>`).join('')}
  </tbody></table></div></div>`}
-function honFormBlank(){const [d,h]=rango();const f=hoy();return{id:null,fecha:enRango(f,[d,h])?f:d,numero:'',rut:'',nombre:'',bruto:'',retenida:'1',cuenta:claves().honGasto}}
+function honFormBlank(){const [d,h]=rango();const f=hoy();return{id:null,fecha:enRango(f,[d,h])?f:d,numero:'',rut:'',nombre:'',bruto:'',retenida:'1',cuenta:claves().honGasto,cc:''}}
 /* Panel de boletas de honorarios recibidas del SII (loa.sii.cl) con el distintivo de las ya
    registradas en la empresa (mismo número de boleta y RUT del emisor). */
 function vHonorariosSii(){
@@ -70,6 +70,7 @@ function vHonorarios(modo){const reg=modo==='registro';const T=reg?'Registrar bo
   <label>Monto bruto<input id="hf-bruto" class="num" data-f="hon.bruto" value="${esc(f.bruto)}" inputmode="numeric"></label>
   <label>Retención<select id="hf-ret" data-f="hon.retenida"><option value="1" ${f.retenida!=='0'?'selected':''}>La empresa retiene</option><option value="0" ${f.retenida==='0'?'selected':''}>Retuvo el emisor</option></select></label>
   <label class="wide">Cuenta de gasto<select id="hf-cta" class="cta-busca" data-f="hon.cuenta">${gastos.map(c=>`<option value="${c.codigo}" ${f.cuenta===c.codigo?'selected':''}>${c.codigo} ${esc(c.nombre)}</option>`).join('')}</select></label>
+  ${centrosActivos().length?`<label>Centro de costo<select id="hf-cc" data-f="hon.cc">${centroOpciones(f.cc||'')}</select></label>`:''}
  </div><div class="cuadre" id="hf-calc" style="margin-top:10px"></div>
  <div class="row" style="margin-top:12px"><button class="btn pri" data-act="hon-save">Guardar boleta</button><button class="btn ghost" data-act="hon-cancel">Limpiar formulario</button></div></div></div>`:'';
  const tb=sum(list,h=>h.bruto),tr=sum(list.filter(h=>h.retenida!==false),h=>h.ret);const dj=dj1879(S.anio);

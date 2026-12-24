@@ -100,6 +100,20 @@ function vUsuarios(){const e=emp();
    <tr><td class="c">3</td><td>El dueño asigna rol <b>Editor</b> (registra) o <b>Lector</b> (solo revisa y exporta). Cada persona ve únicamente las empresas a las que tiene acceso, y eso lo controla la base de datos, no solo la pantalla.</td></tr>
    </tbody></table></div></div>`}
 
+function vCentros(){const e=emp();if(!e)return head('Centros de costo','')+noEmp();
+ const cs=centrosDe();const f=S.f.cen||{codigo:'',nombre:''};const usos={};
+ for(const a of asientos())for(const l of (a.lineas||[]))if(l.cc)usos[l.cc]=(usos[l.cc]||0)+1;
+ return head('Centros de costo',`${cs.length} centro(s). Se asignan en cada línea del comprobante y, a nivel documento, en facturas de compra, venta y boletas de honorarios.`)+
+ `<div class="sheet"><div class="sheet-h"><h2>Agregar centro de costo</h2><span class="sub">Código corto (01, 02, …) y un nombre reconocible por la empresa</span></div><div class="sheet-b"><div class="form">
+  <label>Código<input id="cen-cod" class="mono" data-f="cen.codigo" value="${esc(f.codigo)}" placeholder="01"></label>
+  <label class="wide">Nombre<input id="cen-nom-nuevo" data-f="cen.nombre" value="${esc(f.nombre)}" placeholder="Ej: Administración"></label>
+ </div><div class="row" style="margin-top:12px"><button class="btn pri" data-act="cen-add">Agregar centro de costo</button></div></div></div>
+ <div class="sheet"><div class="sheet-h"><h2>Control al guardar</h2></div><div class="sheet-b"><label class="fl" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="cen-exigir" data-save="exigirCentro" ${exigirCentro()?'checked':''}> Exigir centro de costo en las cuentas de resultado (ingresos, costos y gastos)</label>
+ <p class="muted" style="margin:8px 0 0;font-size:12.5px">Apagado, el centro de costo es opcional: las líneas sin centro quedan como «Sin centro».</p></div></div>
+ <div class="sheet">${cs.length?`<div class="scroll"><table><thead><tr><th>Código</th><th>Nombre</th><th>Activo</th><th class="n">Movimientos</th><th></th></tr></thead><tbody>
+ ${cs.map(c=>`<tr><td class="c">${esc(c.codigo)}</td><td><input id="cn-${esc(c.codigo)}" data-save="cen-nom" data-cod="${esc(c.codigo)}" value="${esc(c.nombre)}" style="width:100%;min-width:200px"></td><td><input type="checkbox" id="ca-${esc(c.codigo)}" data-save="cen-act" data-cod="${esc(c.codigo)}" ${c.activo!==false?'checked':''} aria-label="Centro de costo activo"></td><td class="n">${usos[c.codigo]||0}</td><td>${usos[c.codigo]?'<span class="pill">Con movimientos</span>':confirmBtn('delCen:'+c.codigo,'Eliminar')}</td></tr>`).join('')}
+ </tbody></table></div>`:'<div class="empty"><h3>Sin centros de costo</h3><p>Agrega el primero arriba (por ejemplo 01 Administración).</p></div>'}</div>`}
+
 function vPlan(){const e=emp();if(!e)return head('Plan de cuentas','')+noEmp();const p=plan();const f=S.f.cta||{codigo:'',nombre:'',grupo:'GAS'};const k=claves();
  const usadas=new Set(asientos().flatMap(a=>(a.lineas||[]).map(l=>l.cuenta)));
  return head('Plan de cuentas',`${p.length} cuentas. Códigos de 7 dígitos: el primero indica la naturaleza (1 activo, 2 pasivo, 3 patrimonio, 4 ingresos, 5 costos y gastos).`,csvBtn('plan'))+

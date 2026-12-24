@@ -22,8 +22,20 @@ async function guardarAsiento(a,oldYm){const y=a.fecha.slice(0,7);const cur=ymDe
  if(!prevA||sumA(prevA)!==sumA(a))await audit(prevA?'modificar':'crear','Asiento',`N°${a.numero} ${a.glosa}`,prevA&&sumA(prevA),sumA(a))}
 function ymDeAsiento(id){for(const [k,v] of Object.entries(S.diario)){if((v.asientos||[]).some(a=>a.id===id))return k}return null}
 async function borrarAsiento(id){const y=ymDeAsiento(id);if(!y)return;chkBloq(y);const prevA=asientos().find(a=>a.id===id);const o=clone(S.diario[y]);o.asientos=o.asientos.filter(a=>a.id!==id);await putE(`diario/${y}`,o);if(prevA)await audit('eliminar','Asiento',`N°${prevA.numero} ${prevA.glosa}`,sumA(prevA),null)}
-function asientoDeDoc(kind,d,numero){const k=claves();const s=+d.tipo===61?-1:1;const L=[];
- const add=(cuenta,monto,lado,aux)=>{monto=Math.round(monto||0);if(!monto)return;let debe=0,haber=0;if((lado==='D')===(s>0))debe=monto;else haber=monto;L.push({cuenta,debe,haber,...(aux&&d.rut?{rut:rutClean(d.rut),ref:String(d.folio)}:{})})};
+/* ---- Centros de costo ---- */
+/* Catálogo por empresa: empresa.centros = [{codigo, nombre, activo}]. Cada línea de asiento
+   puede llevar cc (código del centro de costo). Solo las cuentas de resultado (ingresos,
+   costos, gastos e impuesto a la renta) admiten centro de costo. */
+const centrosDe=()=>{const e=emp();return Array.isArray(e&&e.centros)?e.centros.filter(c=>c&&String(c.codigo||'').trim()):[]};
+const centrosActivos=()=>centrosDe().filter(c=>c.activo!==false);
+const centroNom=c=>{const x=centrosDe().find(y=>String(y.codigo)===String(c));return x?x.nombre:''};
+const centroTxt=c=>!c?'':`${c}${centroNom(c)?' '+centroNom(c):''}`;
+const centroValido=c=>!!c&&centrosDe().some(x=>String(x.codigo)===String(c)&&x.activo!==false);
+const grupoRes=c=>{const x=cm()[c];return !!x&&RES.has(x.grupo)};
+const exigirCentro=()=>!!(emp()||{}).exigirCentro;
+const centroOpciones=(sel='',vacio='Sin centro')=>`<option value="">${esc(vacio)}</option>`+centrosActivos().map(c=>`<option value="${esc(c.codigo)}" ${String(sel)===String(c.codigo)?'selected':''}>${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+function asientoDeDoc(kind,d,numero){const k=claves();const s=+d.tipo===61?-1:1;const L=[];const cc=d.cc?String(d.cc):'';
+ const add=(cuenta,monto,lado,aux)=>{monto=Math.round(monto||0);if(!monto)return;let debe=0,haber=0;if((lado==='D')===(s>0))debe=monto;else haber=monto;L.push({cuenta,debe,haber,...(aux&&d.rut?{rut:rutClean(d.rut),ref:String(d.folio)}:{}),...(cc&&grupoRes(cuenta)?{cc}:{})})};
  const total=Math.round(+d.total||0),iva=Math.round(+d.iva||0);
  if(kind==='compras'){const uc=Math.round(+d.ivaUC||0);const cf=iva+uc;add(d.cuenta||k.compras,total-cf,'D');add(k.ivaCF,cf,'D');if(+d.tipo===46){add(k.proveedores,total-iva,'H',1);add(k.ivaRet,iva,'H')}else add(k.proveedores,total,'H',1)}
  else{const ex=Math.round(+d.exento||0);add(k.clientes,total,'D',1);add(d.cuenta||k.ventas,total-iva-ex,'H');add((d.cuenta&&d.cuenta!==k.ventas)?d.cuenta:k.ventasEx,ex,'H');add(k.ivaDF,iva,'H')}

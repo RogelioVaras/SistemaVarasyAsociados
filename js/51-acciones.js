@@ -3,8 +3,8 @@ async function invocarBuzon(body){if(!correoListo())return{ok:false,mensaje:'Ini
 /* Partida Doble · Acciones de los botones (A) y confirmaciones de eliminación (CONFIRM). */
 /* ============ Acciones ============ */
 /* El formulario del comprobante a partir de un asiento ya guardado (para corregir o imprimir). */
-function edDesdeAsiento(a){return{...clone(a),_oldYm:a.fecha.slice(0,7),lineas:(a.lineas||[]).map(l=>({cuenta:l.cuenta,debe:l.debe?String(l.debe):'',haber:l.haber?String(l.haber):'',glosa:l.glosa||'',rut:l.rut?rutFmt(l.rut):'',ref:l.ref||''}))}}
-function blankEd(){const [d,h]=rango();const f=hoy();return{id:null,numero:null,fecha:enRango(f,[d,h])?f:d,tipo:'Traspaso',glosa:'',lineas:[{cuenta:'',debe:'',haber:'',glosa:''},{cuenta:'',debe:'',haber:'',glosa:''}]}}
+function edDesdeAsiento(a){return{...clone(a),_oldYm:a.fecha.slice(0,7),lineas:(a.lineas||[]).map(l=>({cuenta:l.cuenta,debe:l.debe?String(l.debe):'',haber:l.haber?String(l.haber):'',glosa:l.glosa||'',rut:l.rut?rutFmt(l.rut):'',ref:l.ref||'',cc:l.cc||''}))}}
+function blankEd(){const [d,h]=rango();const f=hoy();return{id:null,numero:null,fecha:enRango(f,[d,h])?f:d,tipo:'Traspaso',glosa:'',lineas:[{cuenta:'',debe:'',haber:'',glosa:'',cc:''},{cuenta:'',debe:'',haber:'',glosa:'',cc:''}]}}
 /* Lleva a la pantalla de registro sin recargar si ya se está en ella. */
 function irA(v){if(location.hash.slice(1)!==v)location.hash=v}
 /* Ejecuta la función de CONFIRM de un botón de dos toques (data-confirm). La clave puede ser
@@ -245,7 +245,7 @@ const A={
  'ed-edit':t=>{const a=asientos().find(x=>x.id===t.dataset.id);if(!a)return;S.ed=edDesdeAsiento(a);window.scrollTo(0,0)},
  'ed-print':async()=>{if(!S.ed||!S.ed.id){toast('Primero guarda el comprobante; después puedes descargarlo.','err');return}await exportPDF('comprobante',S.ed.id)},
  'ed-pdf':async t=>{await exportPDF('comprobante',t.dataset.id)},
- 'ed-addl':()=>{S.ed.lineas.push({cuenta:'',debe:'',haber:'',glosa:''})},
+ 'ed-addl':()=>{S.ed.lineas.push({cuenta:'',debe:'',haber:'',glosa:'',cc:''})},
  /* Elige un documento pendiente para una línea de Clientes o Proveedores del comprobante:
     llena el RUT auxiliar y el Doc N° (folio), y el monto si la línea está vacía. */
  'ed-doc':t=>{const i=+t.dataset.i;const ed=S.ed;const l=ed&&ed.lineas[i];if(!l)return;const k=claves();const esCli=l.cuenta===k.clientes;
@@ -260,7 +260,9 @@ const A={
  'ed-save':async()=>{const ed=S.ed;if(!ed.fecha){toast('Falta la fecha.','err');return}if(!ed.glosa.trim()){toast('Escribe una glosa para el asiento.','err');return}
   const L=[];for(const [i,l] of ed.lineas.entries()){const d=Math.round(pn(l.debe)),h=Math.round(pn(l.haber));if(!l.cuenta&&!d&&!h)continue;if(!l.cuenta||!cm()[l.cuenta]){toast(`La línea ${i+1} no tiene una cuenta válida del plan.`,'err');return}if(d&&h){toast(`La línea ${i+1} tiene monto en debe y haber a la vez.`,'err');return}if(!d&&!h){toast(`La línea ${i+1} no tiene monto.`,'err');return}if(d<0||h<0){toast('Los montos deben ser positivos.','err');return}
    const ax=esAux(l.cuenta);if(ax&&l.rut&&!rutOk(l.rut)){toast(`La línea ${i+1} tiene un RUT inválido.`,'err');return}
-   L.push({cuenta:l.cuenta,debe:d,haber:h,...(l.glosa?{glosa:l.glosa}:{}),...(ax&&l.rut?{rut:rutClean(l.rut)}:{}),...(ax&&l.ref?{ref:String(l.ref).trim()}:{})})}
+   if(l.cc&&!centroValido(l.cc)){toast(`La línea ${i+1} tiene un centro de costo que no existe o está inactivo.`,'err');return}
+   if(exigirCentro()&&grupoRes(l.cuenta)&&!centroValido(l.cc)){toast(`La línea ${i+1} (${ctaNom(l.cuenta)}) necesita centro de costo.`,'err');return}
+   L.push({cuenta:l.cuenta,debe:d,haber:h,...(l.glosa?{glosa:l.glosa}:{}),...(ax&&l.rut?{rut:rutClean(l.rut)}:{}),...(ax&&l.ref?{ref:String(l.ref).trim()}:{}),...(l.cc&&grupoRes(l.cuenta)?{cc:String(l.cc)}:{})})}
   if(L.length<2){toast('Un asiento necesita al menos dos líneas.','err');return}if(sum(L,l=>l.debe)!==sum(L,l=>l.haber)){toast('El asiento no cuadra.','err');return}
   const keepNum=ed.numero&&ed._oldYm&&ed._oldYm.slice(0,4)===ed.fecha.slice(0,4);
   const a={id:ed.id||uid(),numero:keepNum?ed.numero:nextNum(ed.fecha.slice(0,4)),fecha:ed.fecha,tipo:ed.tipo,glosa:ed.glosa.trim(),lineas:L,...(ed.origen?{origen:ed.origen}:{})};
@@ -270,7 +272,10 @@ const A={
  'hon-edit':t=>{const h=honDe().find(x=>x.id===t.dataset.id);if(!h)return;S.f.hon={...clone(h),rut:rutFmt(h.rut),bruto:String(h.bruto),retenida:h.retenida===false?'0':'1',_oldYm:h._ym};irA('reg-honorarios');window.scrollTo(0,0)},
  'hon-cancel':()=>{S.f.hon=null},
  'hon-save':async()=>{const f=S.f.hon;const bruto=Math.round(pn(f.bruto));if(!f.fecha||!String(f.numero).trim()){toast('Faltan la fecha o el número de boleta.','err');return}if(!rutOk(f.rut)){toast('El RUT del emisor no es válido.','err');return}if(bruto<=0){toast('El monto bruto debe ser mayor que cero.','err');return}
-  const ret=Math.round(bruto*tasaHon(+f.fecha.slice(0,4))/100);const h={id:f.id||uid(),fecha:f.fecha,numero:String(f.numero).trim(),rut:rutClean(f.rut),nombre:(f.nombre||'').trim(),bruto,ret,retenida:f.retenida!=='0',cuenta:f.cuenta,...(f.asientoId?{asientoId:f.asientoId}:{})};
+  const ctaH=f.cuenta||claves().honGasto;
+  if(f.cc&&!centroValido(f.cc)){toast('El centro de costo elegido no existe o está inactivo.','err');return}
+  if(exigirCentro()&&grupoRes(ctaH)&&!centroValido(f.cc)){toast('Elige un centro de costo para la boleta.','err');return}
+  const ret=Math.round(bruto*tasaHon(+f.fecha.slice(0,4))/100);const h={id:f.id||uid(),fecha:f.fecha,numero:String(f.numero).trim(),rut:rutClean(f.rut),nombre:(f.nombre||'').trim(),bruto,ret,retenida:f.retenida!=='0',cuenta:f.cuenta,...(f.cc?{cc:String(f.cc)}:{}),...(f.asientoId?{asientoId:f.asientoId}:{})};
   const old=f._oldYm;S.f.hon=null;await guardarHon(h,old);const def=claves().honGasto;
   if(h.rut&&h.cuenta&&h.cuenta!==def&&reglaDe('honorarios',h.rut)!==h.cuenta){await guardarRegla('honorarios',h.rut,h.cuenta);toast(`Boleta guardada. Las próximas boletas de ${h.nombre||rutFmt(h.rut)} irán a ${ctaTxt(h.cuenta)}.`)}else toast('Boleta guardada y centralizada')},
  'ter-import':async()=>{const cands=tercerosDesdeDocumentos();if(!cands.length){toast('No encontré RUT válidos en los documentos del SII. Descarga o registra facturas y boletas primero.','err');return}
@@ -514,8 +519,11 @@ const A={
  'doc-save':async t=>{const k=t.dataset.k;const f=S.f[k];if(!f.fecha||!String(f.folio).trim()){toast('Faltan la fecha o el folio.','err');return}
   if(f.rut&&!rutOk(f.rut)){toast('El RUT no es válido.','err');return}if(![39,41].includes(+f.tipo)&&!f.rut){toast('Falta el RUT.','err');return}
   const total=Math.round(pn(f.total));if(total<=0){toast('El total debe ser mayor que cero.','err');return}
+  const ctaDoc=f.cuenta||(k==='compras'?claves().compras:claves().ventas);
+  if(f.cc&&!centroValido(f.cc)){toast('El centro de costo elegido no existe o está inactivo.','err');return}
+  if(exigirCentro()&&grupoRes(ctaDoc)&&!centroValido(f.cc)){toast('Elige un centro de costo para este documento.','err');return}
   const dup=docsDe(k).find(d=>d.id!==f.id&&String(d.tipo)===String(f.tipo)&&String(d.folio)===String(f.folio).trim()&&rutClean(d.rut)===rutClean(f.rut));if(dup){toast('Ese documento ya está registrado.','err');return}
-  const d={id:f.id||uid(),tipo:+f.tipo,folio:String(f.folio).trim(),fecha:f.fecha,rut:rutClean(f.rut),razon:(f.razon||'').trim(),exento:Math.round(pn(f.exento)),neto:Math.round(pn(f.neto)),iva:Math.round(pn(f.iva)),total,cuenta:f.cuenta,...(k==='compras'?{ivaNoRec:Math.round(pn(f.ivaNoRec)),ivaUC:Math.round(pn(f.ivaUC)),...(f.ivaAF?{ivaAF:+f.ivaAF,netoAF:+f.netoAF||0}:{})}:{}),...(k==='ventas'&&[39,41].includes(+f.tipo)&&pn(f.cant)?{cant:Math.round(pn(f.cant))}:{}),...(f.asientoId?{asientoId:f.asientoId}:{}),...(f.creado?{creado:f.creado,creadoPor:f.creadoPor}:{}),_oldYm:f._oldYm};
+  const d={id:f.id||uid(),tipo:+f.tipo,folio:String(f.folio).trim(),fecha:f.fecha,rut:rutClean(f.rut),razon:(f.razon||'').trim(),exento:Math.round(pn(f.exento)),neto:Math.round(pn(f.neto)),iva:Math.round(pn(f.iva)),total,cuenta:f.cuenta,...(f.cc?{cc:String(f.cc)}:{}),...(k==='compras'?{ivaNoRec:Math.round(pn(f.ivaNoRec)),ivaUC:Math.round(pn(f.ivaUC)),...(f.ivaAF?{ivaAF:+f.ivaAF,netoAF:+f.netoAF||0}:{})}:{}),...(k==='ventas'&&[39,41].includes(+f.tipo)&&pn(f.cant)?{cant:Math.round(pn(f.cant))}:{}),...(f.asientoId?{asientoId:f.asientoId}:{}),...(f.creado?{creado:f.creado,creadoPor:f.creadoPor}:{}),_oldYm:f._oldYm};
   S.f[k]=null;await guardarDocs(k,[d]);if(S.mes&&!enRango(d.fecha,rango()))toast(`Ojo: el documento quedó registrado en ${MESES[+d.fecha.slice(5,7)-1].toLowerCase()} ${d.fecha.slice(0,4)}, según su fecha.`,'err');const def=k==='compras'?claves().compras:claves().ventas;
   if(d.rut&&d.cuenta!==def&&!d.ivaAF&&!d.netoAF&&reglaDe(k,d.rut)!==d.cuenta){await guardarRegla(k,d.rut,d.cuenta);toast(`Documento guardado. Los próximos de ${d.razon||rutFmt(d.rut)} irán a ${ctaTxt(d.cuenta)}.`)}else toast('Documento guardado y centralizado')},
  'imp-toggle':t=>{S.showImp[t.dataset.k]=!S.showImp[t.dataset.k]},
@@ -612,6 +620,8 @@ const A={
    const key=`${d.tipo}|${d.folio}|${d.rut}`;if(exist.has(key)){skip++;continue}exist.add(key);list.push(d)}
   if(!list.length){toast(skip?`Los ${skip} documentos ya estaban registrados.`:'No hay documentos válidos para importar.','err');return}
   S.busy=true;try{await guardarDocs(k,list);S.imp[k]='';S.showImp[k]=false;toast(`${list.length} documentos importados${skip?`, ${skip} omitidos por repetidos`:''}${bad?`, ${bad} filas sin fecha o tipo`:''}${nAF?`. ${nAF} de activo fijo quedaron en cuenta de activo: revísalas`:''}`)}finally{S.busy=false}},
+ 'cen-add':async()=>{const f=S.f.cen||{};const cod=String(f.codigo||'').trim();if(!/^[0-9A-Za-z]{1,6}$/.test(cod)){toast('El código usa letras o números, hasta 6 caracteres (por ejemplo 01 o ADM).','err');return}const cs=clone(centrosDe());if(cs.some(c=>String(c.codigo).toLowerCase()===cod.toLowerCase())){toast('Ese código ya existe.','err');return}if(!String(f.nombre||'').trim()){toast('Falta el nombre del centro de costo.','err');return}
+  cs.push({codigo:cod,nombre:f.nombre.trim(),activo:true});S.f.cen={codigo:'',nombre:''};await saveEmp({centros:cs});toast('Centro de costo agregado')},
  'plan-add':async()=>{const f=S.f.cta||{};const cod=String(f.codigo||'').trim();if(!/^\d{3,10}$/.test(cod)){toast('El código debe tener solo dígitos (3 a 10).','err');return}if(cm()[cod]){toast('Ese código ya existe.','err');return}if(!String(f.nombre||'').trim()){toast('Falta el nombre de la cuenta.','err');return}
   const p=clone(plan());p.push({codigo:cod,nombre:f.nombre.trim(),grupo:f.grupo||'GAS',banco:!!f.banco});S.f.cta={codigo:'',nombre:'',grupo:f.grupo||'GAS'};await saveEmp({plan:p});toast('Cuenta agregada')},
  'mov-add':async()=>{const f=S.f.mov||{};const ym=ymSel();const fecha=f.fecha||rango()[0];if(!fecha.startsWith(ym)){toast('La fecha debe estar dentro del mes seleccionado.','err');return}const monto=Math.round(pn(f.monto));if(!monto){toast('Ingresa un monto distinto de cero.','err');return}
@@ -773,6 +783,7 @@ const CONFIRM={
  delAs:async id=>{await borrarAsiento(id);toast('Comprobante eliminado')},
  delDoc:async x=>{const [k,id]=x.split(':');await borrarDoc(k,id);toast('Documento y su asiento eliminados')},
  delCta:async cod=>{await saveEmp({plan:clone(plan()).filter(c=>c.codigo!==cod)});toast('Cuenta eliminada')},
+ delCen:async cod=>{await saveEmp({centros:clone(centrosDe()).filter(c=>String(c.codigo)!==String(cod))});toast('Centro de costo eliminado')},
  delAj:async id=>{const y=String(S.anio);const o=clone(S.renta[y]||{});o.ajustes=(o.ajustes||[]).filter(a=>a.id!==id);await putE(`renta/${y}`,o)},
  delPl:async id=>{S.f.pl=null;await saveEmp({plantillas:clone((emp()||{}).plantillas||[]).filter(p=>p.id!==id)});toast('Plantilla eliminada')},
  delHon:async id=>{await borrarHon(id);toast('Boleta y su asiento eliminados')},

@@ -37,7 +37,7 @@ const VIEWS=[
  ['Remuneraciones',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización'],['env-liq','Enviar liquidaciones'],['vacaciones','Vacaciones'],['finiquitos','Finiquitos'],['licencias','Licencias'],['costo-laboral','Costo laboral'],['remu-descargas','Descargables']]],
  ['Impuestos y cierre',[['iva','IVA y F29'],['informe-iva','Informe de IVA'],['renta','Renta anual'],['cierre','Cierre y apertura']]],
  ['Reportes',[['cobrar','Facturas por cobrar'],['pagar','Facturas por pagar'],['honPagar','Boletas de honorarios por pagar'],['balance','Balance 8 columnas'],['eeff','Estados financieros']]],
- ['Administración',[['empresas','Empresas'],['usuarios','Usuarios'],['plan','Plan de cuentas'],['historial','Historial de cambios']]]
+ ['Administración',[['empresas','Empresas'],['usuarios','Usuarios'],['centros','Centros de costo'],['plan','Plan de cuentas'],['historial','Historial de cambios']]]
 ];
 /* Aviso de responsabilidad: va SOLO en los informes impresos (PDF), no en pantalla. */
 const AVISO_INFORME='Aviso: este informe se genera a partir de los registros contables ingresados por la empresa y no constituye una auditoría ni un informe de auditoría. La administración de la empresa es responsable de la veracidad e integridad de esos registros; el sistema no responde por errores u omisiones de la información registrada ni por las decisiones que se tomen a partir de este informe.';

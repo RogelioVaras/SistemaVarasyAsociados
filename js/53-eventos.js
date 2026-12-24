@@ -48,6 +48,7 @@ document.addEventListener('change',async e=>{const t=e.target;
  if(t.id==='emp-reprut'){const v=rutFmt(t.value);t.value=v;if(S.f.emp)S.f.emp.repRut=v;return}
  if(t.id==='sem-ym'||t.id==='sem-corte'){if(!S.f.sem)S.f.sem={};if(t.id==='sem-ym'){S.f.sem.ym=t.value;S.f.sem.corte=semCorteDe(t.value,S.f.sem.corte)}else S.f.sem.corte=t.value;render();return}
  if(t.id==='inf-env-per'){if(S.f.sem){S.f.sem.env=S.f.sem.env||{};const v=t.value;S.f.sem.env.periodicidad=v;S.f.sem.env.dia=v==='quincenal'?1:5}render();return}
+ if(t.dataset.el&&/\.cc$/.test(t.dataset.el)){const [i]=t.dataset.el.split('.');const l=S.ed&&S.ed.lineas&&S.ed.lineas[+i];if(l){l.cc=t.value;render()}return}
  if(t.dataset.el&&t.dataset.el.endsWith('.cuenta')){const l=S.ed.lineas[+t.dataset.el.split('.')[0]];if(l.cuenta)t.value=ctaTxt(l.cuenta);else if(t.value)toast('No encontré esa cuenta en el plan. Escribe el código o elige de la lista.','err');render();return}
  if(t.dataset.top){const v=t.value;if(t.dataset.top==='comp'){const a=asientos().find(x=>x.id===v);if(a)A['ed-edit']({dataset:{id:a.id}});render();return}if(t.dataset.top==='emp'){selectEmp(v||null);return}if(t.dataset.top==='anio'){if(v==='todos'){S.mayorTodosAnios=true}else{S.anio=+v;lsSet('pd.anio',v);S.mayorTodosAnios=false}}if(t.dataset.top==='mes'){S.mes=+v;lsSet('pd.mes',v);S.mayorTodosAnios=false}if(t.dataset.top==='mayor')S.mayorCta=v;if(t.dataset.top==='banco'){S.bancoCta=v;S.sel={mov:null,lin:null}}if(t.dataset.top==='cc'){S.ccCta=v;S.ccRut=null;S.f.pago=null}S.ed=null;render();return}
  if(t.dataset.fx){const k=t.dataset.fk;fxDe(k)[t.dataset.fx]=t.value;fxPintar(k);return}
@@ -58,6 +59,8 @@ document.addEventListener('change',async e=>{const t=e.target;
  try{
  if(s==='clave'){await saveEmp({claves:{...claves(),[t.dataset.key]:t.value}});toast('Cuenta actualizada')}
  else if(s.startsWith('plan-')){const p=clone(plan());const c=p.find(x=>x.codigo===t.dataset.cod);if(!c)return;if(s==='plan-nom'){if(!t.value.trim())return;c.nombre=t.value.trim()}if(s==='plan-grp')c.grupo=t.value;if(s==='plan-bco')c.banco=t.checked;if(s==='plan-aux')c.aux=t.checked;await saveEmp({plan:p})}
+ else if(s.startsWith('cen-')){const cs=clone(centrosDe());const c=cs.find(x=>String(x.codigo)===String(t.dataset.cod));if(!c)return;if(s==='cen-nom'){if(!t.value.trim())return;c.nombre=t.value.trim()}if(s==='cen-act')c.activo=!!t.checked;await saveEmp({centros:cs})}
+ else if(s==='exigirCentro'){await saveEmp({exigirCentro:!!t.checked});toast(t.checked?'Se exigirá centro de costo en las cuentas de resultado':'El centro de costo queda opcional')}
  else if(s==='rol'){await invitarMiembro(S.empId,t.dataset.email,t.value);return}
  else if(s==='regla'){await guardarRegla(t.dataset.k,t.dataset.rut,t.value);toast('Regla actualizada')}
  else if(s==='siiAuto'){const eid=t.dataset.id||S.empId;const e2=S.emps.find(x=>x.id===eid)||emp();if(!e2)return;const patch=clone(e2);delete patch.id;patch.siiAuto={...(patch.siiAuto||{}),activo:!!t.checked};await put(`empresas/${eid}`,patch);if(S.f.emp&&S.f.emp.id===eid)S.f.emp.siiAuto=patch.siiAuto;toast(t.checked?'Automatización SII activada':'Automatización SII desactivada')}

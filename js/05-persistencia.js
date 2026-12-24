@@ -26,7 +26,7 @@ async function put(path,data){if(S.ro){toast('Tienes acceso de solo lectura.','e
 async function del(path){if(S.ro){toast('Tienes acceso de solo lectura.','err');throw new Error('ro')}localApply(path,null);if(!S.db){if(S.local)lsPut(path,null);return}try{await enqueue(path,()=>S.db.doc(path).delete())}catch(e){writeErr(e);throw e}}
 const ep=rel=>`empresas/${S.empId}/${rel}`;
 const putE=(rel,data)=>put(ep(rel),data);
-const AUD_K={plan:'Plan de cuentas',claves:'Cuentas automáticas',reglas:'Reglas de clasificación',cerradoHasta:'Cierre de períodos',plantillas:'Plantillas de asientos',tasaPPM:'Tasa PPM',tareas:'Calendario'};
+const AUD_K={plan:'Plan de cuentas',claves:'Cuentas automáticas',reglas:'Reglas de clasificación',cerradoHasta:'Cierre de períodos',plantillas:'Plantillas de asientos',tasaPPM:'Tasa PPM',tareas:'Calendario',centros:'Centros de costo',exigirCentro:'Exigir centro de costo'};
 async function saveEmp(patch){const e=clone(emp());if(!e)return;const prev=clone(e);delete e.id;Object.assign(e,patch);await put(`empresas/${S.empId}`,e);
  for(const k of Object.keys(patch)){if(JSON.stringify(prev[k])===JSON.stringify(patch[k]))continue;const simple=v=>v==null||typeof v!=='object'?String(v??'—'):'';await audit('modificar','Empresa',AUD_K[k]||k,simple(prev[k]),simple(patch[k]))}}
 const sumA=a=>a?`${fd(a.fecha)} · ${a.glosa} · ${fmt(sum(a.lineas||[],l=>l.debe))} · `+(a.lineas||[]).map(l=>`${l.cuenta} ${l.debe?'D':'H'} ${fmt(l.debe||l.haber)}`).join('; '):'';
