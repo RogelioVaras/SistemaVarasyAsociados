@@ -687,13 +687,18 @@ const A={
  'emp-backup':t=>respaldo(t.dataset.id),
  'cartera-reload':()=>{S.cartera=null},
  'rcfg-save':async()=>{if(S.ro){toast('Tu rol es Lector: no puedes cambiar el resumen.','err');return}
-  const f=S.f.rcfg||{};const email=String(f.email!==undefined?f.email:((S.resumenCfg||{}).email||'')).trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){toast('Escribe un correo válido.','err');return}
-  const cfg={...(S.resumenCfg||{}),activo:true,email};await put('config/resumen-cartera',cfg);S.resumenCfg=cfg;S.f.rcfg=null;toast('Resumen diario activado: se enviará a '+email)},
+  const puestos=rcfgLista().map(x=>String(x||'').trim().toLowerCase()).filter(Boolean);
+  const malo=puestos.find(x=>!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x));
+  if(malo){toast('Correo no válido: '+malo+'. Revísalo y vuelve a guardar.','err');return}
+  const emails=[...new Set(puestos)];
+  if(!emails.length){toast('Escribe al menos un correo de destino.','err');return}
+  const cfg={...(S.resumenCfg||{}),activo:true,emails,email:emails[0]};await put('config/resumen-cartera',cfg);S.resumenCfg=cfg;S.f.rcfg=null;toast('Resumen diario activado: se enviará a '+emails.join(', '))},
+ 'rcfg-add':()=>{const l=rcfgLista();S.f.rcfg={};l.concat(['']).forEach((v,i)=>{S.f.rcfg['e'+i]=v})},
+ 'rcfg-del':t=>{const i=+t.dataset.i;const l=rcfgLista();if(!(i>0)||i>=l.length)return;l.splice(i,1);S.f.rcfg={};l.forEach((v,j)=>{S.f.rcfg['e'+j]=v})},
  'rcfg-test':async()=>{if(!correoListo()){toast('Inicia sesión en la nube para enviar la prueba.','err');return}
   let r=null,err=null;try{const res=await SB.client.functions.invoke('resumen-cartera',{body:{accion:'probar'}});r=res.data;err=res.error}catch(e){err=e}
   if(err){let m=err&&err.message?err.message:'No se pudo contactar el servicio.';try{const j=await err.context.json();if(j&&j.mensaje)m=j.mensaje}catch(e2){}toast('No se pudo enviar la prueba: '+m,'err');return}
-  if(r&&r.ok)toast(`Prueba enviada a ${r.para} · ${r.empresas} empresa(s), ${r.conAlertas} con alertas`);else toast((r&&r.mensaje)||'No se pudo enviar la prueba.','err')},
+  if(r&&r.ok)toast(`Prueba enviada a ${r.para} · ${r.empresas} empresa(s), ${r.conAlertas} con alertas`+(r.fallidos&&r.fallidos.length?` · falló el envío a ${r.fallidos.join(', ')}`:''));else toast((r&&r.mensaje)||'No se pudo enviar la prueba.','err')},
  'cc-rut':t=>{S.ccRut=S.ccRut===t.dataset.id?null:t.dataset.id;S.f.pago=null},
  'cc-cerrar':()=>{S.ccRut=null;S.f.pago=null},
  'pago-abrir':t=>{const g=ctacte(S.ccCta,rango()[1]).find(x=>x.rut===S.ccRut);const c=g&&g.pend.find(x=>x.k===t.dataset.id);if(!c)return;const [d,h]=rango();const f=hoy();

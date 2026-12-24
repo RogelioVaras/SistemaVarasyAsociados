@@ -21,6 +21,15 @@ function alertasEmp(e,ym){const out=[];const add=(nivel,txt)=>out.push({nivel,tx
  const act=trabActivos(ym).length;const liqs=((S.remu[ym]||{}).liqs||[]).length;if(act&&!liqs)add('warn',`Remuneraciones del mes sin calcular (${act} trabajadores)`);
  if(liqs&&!asientos().some(a=>a.origen&&a.origen.kind==='remu'&&a.origen.ym===ym))add('info','Remuneraciones calculadas sin centralizar');
  return{alertas:out,iv,nDocs,asientos:asientos().filter(a=>a.fecha.startsWith(ym)).length,pendBanco:pend,ban:ban.length,liqs}}
+/* Correos de destino que se están editando en la hoja del resumen diario: mientras se
+   edita viven en S.f.rcfg (e0, e1, ...); si no hay edición, parte de lo guardado. */
+function rcfgLista(){
+ const rc=S.resumenCfg||{},rcf=S.f.rcfg||{};
+ const ks=Object.keys(rcf).filter(k=>/^e\d+$/.test(k));
+ if(ks.length){const n=Math.max(...ks.map(k=>+k.slice(1)))+1;const out=[];for(let i=0;i<n;i++)out.push(String(rcf['e'+i]!==undefined?rcf['e'+i]:''));return out}
+ const g=Array.isArray(rc.emails)&&rc.emails.length?rc.emails:(rc.email?[rc.email]:['']);
+ return g.slice();
+}
 const NIV={bad:0,warn:1,info:2};const NIVC={bad:'bad',warn:'warn',info:'acc'};
 function vCartera(){if(!S.emps.length)return head('Panel de cartera','')+`<div class="sheet"><div class="empty"><h3>Aún no hay empresas</h3><p><a class="btn pri" href="#empresas">Crear la primera</a></p></div></div>`;
  if(!S.mes)return head('Panel de cartera','')+needMes();const ym=ymSel();
@@ -29,10 +38,12 @@ function vCartera(){if(!S.emps.length)return head('Panel de cartera','')+`<div c
  const vence=venceF29(ym);const dl=dias(hoy(),vence);
  const rows=S.emps.map(e=>({e,r:withEmp(e,()=>alertasEmp(e,ym))})).sort((a,b)=>{const sa=a.r?Math.min(3,...a.r.alertas.map(x=>NIV[x.nivel])):4,sb=b.r?Math.min(3,...b.r.alertas.map(x=>NIV[x.nivel])):4;return sa-sb||(a.e.razon||'').localeCompare(b.e.razon||'')});
  const all=rows.flatMap(x=>x.r?x.r.alertas:[]);const nb=all.filter(a=>a.nivel==='bad').length,nw=all.filter(a=>a.nivel==='warn').length;
- const rc=S.resumenCfg||{};const rcf=S.f.rcfg||{};const rcEmail=rcf.email!==undefined?rcf.email:(rc.email||'');
- const rcfgSheet=`<div class="sheet"><div class="sheet-h"><div><h2>Resumen diario por correo</h2><span class="sub">${rc.activo?`Activo · se envía a ${esc(rc.email||'')}`:'Desactivado'}${rc.ultimoEnvio?` · último envío: ${esc(rc.ultimoEnvio)}`:''}${rc.ultimoIntento&&rc.ultimoEstado==='error'?' · último intento con error':''}</span></div></div><div class="sheet-b">
- <p class="muted" style="margin:0 0 10px;font-size:12.5px">Cada mañana se revisan todas las empresas y se manda un solo correo con lo pendiente: F29 por vencer, documentos del SII sin contabilizar, cartola o conciliación pendiente, sueldos sin calcular o sin centralizar y asientos descuadrados. Si no hay alertas, no se envía nada.</p>
- <div class="form"><label class="wide">Correo de destino<input id="rc-email" data-f="rcfg.email" value="${esc(rcEmail)}" placeholder="tucorreo@dominio.cl"></label></div>
+ const rc=S.resumenCfg||{};const rcCorreos=rcfgLista();
+ const rcLista=(Array.isArray(rc.emails)&&rc.emails.length?rc.emails:(rc.email?[rc.email]:[])).join(', ');
+ const rcfgSheet=`<div class="sheet"><div class="sheet-h"><div><h2>Resumen diario por correo</h2><span class="sub">${rc.activo?`Activo · se envía a ${esc(rcLista)}`:'Desactivado'}${rc.ultimoEnvio?` · último envío: ${esc(rc.ultimoEnvio)}`:''}${rc.ultimoIntento&&rc.ultimoEstado==='error'?' · último intento con error':''}</span></div></div><div class="sheet-b">
+ <p class="muted" style="margin:0 0 10px;font-size:12.5px">Cada mañana se revisan todas las empresas y se manda un correo a cada destinatario con lo pendiente: F29 por vencer, documentos del SII sin contabilizar, cartola o conciliación pendiente, sueldos sin calcular o sin centralizar y asientos descuadrados. Si no hay alertas, no se envía nada.</p>
+ <div class="form">${rcCorreos.map((v,i)=>`<div class="wide" style="display:flex;gap:8px;align-items:flex-end;grid-column:1/-1"><label style="flex:1">Correo de destino ${i+1}<input id="rc-email-${i}" type="email" data-f="rcfg.e${i}" value="${esc(v)}" placeholder="tucorreo@dominio.cl"></label>${i>0?`<button class="btn sm ghost" data-act="rcfg-del" data-i="${i}">Quitar</button>`:''}</div>`).join('')}</div>
+ <div class="row" style="margin-top:8px"><button class="btn" data-act="rcfg-add">Nuevo correo de destino</button></div>
  <div class="row" style="margin-top:10px"><button class="btn pri" data-act="rcfg-save">Guardar y activar</button><button class="btn" data-act="rcfg-test">Enviar prueba ahora</button>${rc.activo?confirmBtn('rcfgQuitar','Desactivar'):''}</div>
  ${rc.ultimoError?`<div class="note warn" style="margin-top:10px">${esc(rc.ultimoError)}</div>`:''}</div></div>`;
  return head('Panel de cartera',`${esc(perTxt())} · ${S.emps.length} empresas · F29 vence el ${fd(vence)}${dl>=0?` (${dl===0?'hoy':`en ${dl} días`})`:` (venció hace ${-dl} días)`}`,`<a class="btn" href="#calendario">Calendario</a><button class="btn" data-act="cartera-reload">Actualizar</button>`)+

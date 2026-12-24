@@ -3,13 +3,14 @@
 // Acciones (POST JSON):
 //   { accion: 'programados' }  con cabecera x-clave-servidor
 //       → la llama el cron diario de pg_cron. Revisa todas las empresas y envía un
-//         solo correo al destinatario guardado en config/resumen-cartera con lo que
-//         necesita atención (F29 por vencer, documentos del SII sin contabilizar,
-//         cartola o conciliación pendiente, sueldos sin calcular o sin centralizar,
+//         correo a cada destinatario guardado en config/resumen-cartera (lista
+//         `emails`, o `email` en configs antiguas) con lo que necesita atención
+//         (F29 por vencer, documentos del SII sin contabilizar, cartola o
+//         conciliación pendiente, sueldos sin calcular o sin centralizar,
 //         asientos descuadrados). Si no hay nada pendiente, no envía nada.
 //         Para pruebas internas acepta { fecha: 'AAAA-MM-DD' } (solo con la clave).
 //   { accion: 'probar' }  con sesión de usuario
-//       → envía el resumen ahora mismo al correo configurado (aunque esté vacío).
+//       → envía el resumen ahora mismo a cada correo configurado (aunque esté vacío).
 //
 // La clave de Brevo (BREVO_API_KEY) y el remitente (REMITENTE) son secretos de Supabase,
 // los mismos que usa enviar-informe-iva.
@@ -26,6 +27,17 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim());
+/* Destinatarios guardados en config/resumen-cartera: la lista `emails` o, en configs
+   antiguas, el correo único `email`. Se validan, se normalizan y se quitan repetidos. */
+const emailsDe = (cfg: any): string[] => {
+  const raw: any[] = Array.isArray(cfg?.emails) && cfg.emails.length ? cfg.emails : [cfg?.email];
+  const out: string[] = [];
+  for (const e of raw) {
+    const s = String(e ?? '').trim().toLowerCase();
+    if (emailOk(s) && !out.includes(s)) out.push(s);
+  }
+  return out;
+};
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const cabSrv = () => ({ apikey: claveServicio(), Authorization: `Bearer ${claveServicio()}`, 'Content-Type': 'application/json' });
@@ -314,23 +326,34 @@ ${cuerpo}
 </div>`;
 }
 
-async function enviarBrevo(para: string, asunto: string, html: string) {
+/* Manda el mismo correo a cada destinatario por separado (cada uno ve solo su dirección).
+   Si una dirección falla, se intenta el resto; ok:false solo si no salió ninguna. */
+async function enviarBrevo(para: string | string[], asunto: string, html: string) {
   const key = Deno.env.get('BREVO_API_KEY');
-  if (!key) return { ok: false, error: 'SIN_CLAVE' };
+  const destinos = (Array.isArray(para) ? para : [para]).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  if (!key) return { ok: false, error: 'SIN_CLAVE', enviados: 0, fallidos: destinos };
   const remitente = Deno.env.get('REMITENTE') || 'Notificaciones@vyasociados.cl';
-  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': key, 'Content-Type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({
-      sender: { email: remitente, name: 'Partida Doble' },
-      to: [{ email: para }],
-      replyTo: { email: remitente },
-      subject: asunto,
-      htmlContent: html,
-    }),
-  });
-  if (!r.ok) return { ok: false, error: 'PROVEEDOR', status: r.status };
-  return { ok: true };
+  const ok: string[] = [];
+  const fallidos: string[] = [];
+  let status = 0;
+  for (const email of destinos) {
+    try {
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { 'api-key': key, 'Content-Type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          sender: { email: remitente, name: 'Partida Doble' },
+          to: [{ email }],
+          replyTo: { email: remitente },
+          subject: asunto,
+          htmlContent: html,
+        }),
+      });
+      if (r.ok) ok.push(email); else { fallidos.push(email); status = r.status; }
+    } catch { fallidos.push(email); }
+  }
+  if (!ok.length) return { ok: false, error: 'PROVEEDOR', status, enviados: 0, fallidos };
+  return { ok: true, enviados: ok.length, fallidos };
 }
 
 /* ---- Manejador HTTP ---- */
@@ -358,25 +381,32 @@ Deno.serve(async (req) => {
       else { const ym = iso.slice(0, 7); ind = { cambios: [], uf: ic?.uf?.[ym] ?? null, utm: ic?.utm?.[ym] ?? null }; }
     } catch { /* el resumen sigue aunque falle mindicador */ }
     const cfg = (await docDe('config/resumen-cartera')) || {};
-    if (!cfg.activo || !emailOk(cfg.email)) return json({ ok: true, estado: 'inactivo', indicadores: ind.cambios || [] });
+    const correos = emailsDe(cfg);
+    if (!cfg.activo || !correos.length) return json({ ok: true, estado: 'inactivo', indicadores: ind.cambios || [] });
     if (cfg.ultimoIntento === iso) return json({ ok: true, estado: 'ya_intentado', fecha: iso, indicadores: ind.cambios || [] });
     try {
       const r = await revisarCartera(iso);
       const hayCambios = r.conAlertas > 0 || (ind.cambios && ind.cambios.length > 0);
+      let enviados = 0;
+      let fallidos: string[] = [];
+      let avisoParcial = '';
       if (hayCambios) {
         const asunto = r.conAlertas > 0 ? `Resumen de cartera ${iso} · ${r.conAlertas} empresa(s) con pendientes` : `Indicadores actualizados ${iso}`;
-        const m = await enviarBrevo(String(cfg.email).trim().toLowerCase(), asunto, htmlResumen(iso, r, ind));
+        const m = await enviarBrevo(correos, asunto, htmlResumen(iso, r, ind));
         if (!m.ok) throw new Error('Brevo rechazó el envío (' + (m.error || 'sin detalle') + ').');
+        enviados = m.enviados || 0;
+        fallidos = m.fallidos || [];
+        if (fallidos.length) avisoParcial = 'No se pudo enviar a: ' + fallidos.join(', ') + '.';
       }
       await actualizarConfig({
-        ...cfg, ultimoIntento: iso, ultimoEstado: hayCambios ? 'enviado' : 'sin_alertas', ultimoError: '',
+        ...cfg, emails: correos, email: correos[0], ultimoIntento: iso, ultimoEstado: hayCambios ? 'enviado' : 'sin_alertas', ultimoError: avisoParcial,
         ...(hayCambios ? { ultimoEnvio: iso } : {}),
         empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, indicadores: ind.cambios || [],
       });
-      return json({ ok: true, fecha: iso, empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, enviado: hayCambios, indicadores: ind.cambios || [] });
+      return json({ ok: true, fecha: iso, empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, enviado: hayCambios, enviados, fallidos, indicadores: ind.cambios || [] });
     } catch (e) {
       const msg = (e as any)?.message || 'Error al preparar el resumen.';
-      try { await actualizarConfig({ ...cfg, ultimoIntento: iso, ultimoEstado: 'error', ultimoError: String(msg).slice(0, 300) }); } catch { /* no enmascarar */ }
+      try { await actualizarConfig({ ...cfg, emails: correos, email: correos[0], ultimoIntento: iso, ultimoEstado: 'error', ultimoError: String(msg).slice(0, 300) }); } catch { /* no enmascarar */ }
       return json({ ok: false, mensaje: msg }, 200);
     }
   }
@@ -385,14 +415,15 @@ Deno.serve(async (req) => {
     const user = await usuarioDe(req);
     if (!user) return json({ ok: false, mensaje: 'Inicia sesión para enviar la prueba.' }, 401);
     const cfg = (await docDe('config/resumen-cartera')) || {};
-    if (!emailOk(cfg.email)) return json({ ok: false, mensaje: 'Primero guarda y activa el correo del resumen.' });
+    const correos = emailsDe(cfg);
+    if (!correos.length) return json({ ok: false, mensaje: 'Primero guarda y activa el correo del resumen.' });
     const iso = hoyChile();
     const r = await revisarCartera(iso);
     let ind: any = { cambios: [], uf: null, utm: null };
     try { ind = await actualizarIndicadores(iso); } catch { /* sigue sin indicadores */ }
-    const m = await enviarBrevo(String(cfg.email).trim().toLowerCase(), `Resumen de cartera ${iso} · prueba · ${r.conAlertas} empresa(s) con pendientes`, htmlResumen(iso, r, ind));
+    const m = await enviarBrevo(correos, `Resumen de cartera ${iso} · prueba · ${r.conAlertas} empresa(s) con pendientes`, htmlResumen(iso, r, ind));
     if (!m.ok) return json({ ok: false, mensaje: 'Brevo rechazó el envío.' });
-    return json({ ok: true, para: String(cfg.email).trim().toLowerCase(), empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, indicadores: ind.cambios || [] });
+    return json({ ok: true, para: correos.join(', '), enviados: m.enviados || 0, fallidos: m.fallidos || [], empresas: r.revisadas, conAlertas: r.conAlertas, alertas: r.totalAlertas, indicadores: ind.cambios || [] });
   }
 
   return json({ ok: false, mensaje: 'Acción no reconocida.' });
