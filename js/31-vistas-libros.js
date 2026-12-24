@@ -19,6 +19,7 @@ function edDocsPend(l,i){
 }
 function vEditor(){const ed=S.ed;const t=edTotals();
  return `<div class="sheet" id="editor"><div class="sheet-h"><h2>${ed.id?`Corregir comprobante N°${ed.numero}`:'Nuevo comprobante contable'}</h2><span class="sub">Partida doble: el total del debe debe igualar al haber</span></div><div class="sheet-b">
+ ${ed.id?autorEditorHTML(ed):''}
  <div class="form"><label>Fecha<input type="date" id="ed-fecha" data-ed="fecha" value="${esc(ed.fecha)}"></label>
  <label>Tipo<select id="ed-tipo" data-ed="tipo">${['Ingreso','Egreso','Traspaso','Apertura','Ajuste','Cierre'].map(x=>`<option ${ed.tipo===x?'selected':''}>${x}</option>`).join('')}</select></label>
  <label class="wide">Glosa<input id="ed-glosa" data-ed="glosa" value="${esc(ed.glosa)}" placeholder="Ej: Pago arriendo oficina octubre"></label></div>
