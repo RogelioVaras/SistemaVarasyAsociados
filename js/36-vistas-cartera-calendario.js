@@ -11,11 +11,13 @@ function withEmp(e,fn){if(e.id===S.empId&&ready())return fn();const d=(S.cartera
 const venceF29=ym=>{const [y,m]=ym.split('-').map(Number);return `${m===12?y+1:y}-${pad(m===12?1:m+1)}-20`};
 function tareaHecha(e,key){if((e.tareas||{})[key])return true;if(key.startsWith('F29-')&&(e.cerradoHasta||'')>=key.slice(4))return true;return false}
 /* Estado del F29 que respondió el SII para ese mes: primero la copia en la ficha de la
-   empresa (así el Panel de cartera lo conoce para todas), y si no está, el caché del mes. */
-function f29SiiDe(e,ym){const a=((e&&e.f29estado)||{})[ym];if(a)return a;if(e&&e.id===S.empId){const b=((S.rcvsii||{})[ym]||{}).f29estado;if(b)return b}return null}
-function alertasEmp(e,ym){const out=[];const add=(nivel,txt)=>out.push({nivel,txt});const [y,m]=ym.split('-').map(Number);const fin=`${ym}-${pad(new Date(y,m,0).getDate())}`;
+   empresa (así el Panel de cartera lo conoce para todas), y si no está, el caché del mes
+   de la empresa activa. OJO: withEmp cambia S.empId mientras evalúa otra empresa, por eso
+   el id de la activa se recibe como argumento (actId) y no se lee de S.empId aquí. */
+function f29SiiDe(e,ym,actId){const a=((e&&e.f29estado)||{})[ym];if(a)return a;if(e&&e.id===actId){const b=((S.rcvsii||{})[ym]||{}).f29estado;if(b)return b}return null}
+function alertasEmp(e,ym,actId){const out=[];const add=(nivel,txt)=>out.push({nivel,txt});const [y,m]=ym.split('-').map(Number);const fin=`${ym}-${pad(new Date(y,m,0).getDate())}`;
  const iv=ivaMes(ym);const r=S.rcv[ym]||{};const nDocs=((r.compras||[]).length)+((r.ventas||[]).length);
- const dl=dias(hoy(),venceF29(ym));const sii=f29SiiDe(e,ym);
+ const dl=dias(hoy(),venceF29(ym));const sii=f29SiiDe(e,ym,actId===undefined?S.empId:actId);
  if(sii&&sii.declarado){const det=[sii.folio?'folio '+sii.folio:'',sii.fecha?'presentado el '+sii.fecha:''].filter(Boolean).join(' · ');add('info',`F29 de ${MESES[m-1].toLowerCase()} declarado en el SII${det?' ('+det+')':''}`)}
  else if(!tareaHecha(e,'F29-'+ym)){if(dl<0)add('bad',`F29 de ${MESES[m-1].toLowerCase()} venció hace ${-dl} días y ${sii?'el SII no registra la declaración':'no está marcado como declarado'}`);else if(dl<=7)add('warn',`F29 vence en ${dl} días (${fmt(iv.total)} a pagar)`)}
  if(!nDocs)add('warn','Sin compras ni ventas registradas en el mes');
@@ -41,7 +43,8 @@ function vCartera(){if(!S.emps.length)return head('Panel de cartera','')+`<div c
  if(!S.cartera){setTimeout(cargarTodo,0);return head('Panel de cartera','')+`<div class="sheet"><div class="empty">Revisando las empresas…</div></div>`}
  if(S.cartera.loading)return head('Panel de cartera','')+`<div class="sheet"><div class="empty">Revisando las empresas…</div></div>`;
  const vence=venceF29(ym);const dl=dias(hoy(),vence);
- const rows=S.emps.map(e=>({e,r:withEmp(e,()=>alertasEmp(e,ym))})).sort((a,b)=>{const sa=a.r?Math.min(3,...a.r.alertas.map(x=>NIV[x.nivel])):4,sb=b.r?Math.min(3,...b.r.alertas.map(x=>NIV[x.nivel])):4;return sa-sb||(a.e.razon||'').localeCompare(b.e.razon||'')});
+ const actId=S.empId;
+ const rows=S.emps.map(e=>({e,r:withEmp(e,()=>alertasEmp(e,ym,actId))})).sort((a,b)=>{const sa=a.r?Math.min(3,...a.r.alertas.map(x=>NIV[x.nivel])):4,sb=b.r?Math.min(3,...b.r.alertas.map(x=>NIV[x.nivel])):4;return sa-sb||(a.e.razon||'').localeCompare(b.e.razon||'')});
  const all=rows.flatMap(x=>x.r?x.r.alertas:[]);const nb=all.filter(a=>a.nivel==='bad').length,nw=all.filter(a=>a.nivel==='warn').length;
  const rc=S.resumenCfg||{};const rcCorreos=rcfgLista();
  const rcLista=(Array.isArray(rc.emails)&&rc.emails.length?rc.emails:(rc.email?[rc.email]:[])).join(', ');
