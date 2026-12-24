@@ -459,7 +459,14 @@ const A={
   else fallos.push('honorarios: '+msgErr(r));
   r=await llamar({accion:'f29-estado'});
   if(r&&r.ok){const prev=(S.rcvsii||{})[ym]||{};
-   await putE(`rcvsii/${ym}`,{...prev,ym,f29estado:{declarado:!!r.declarado,estado:r.estado||'',observaciones:r.observaciones||'',folio:r.folio||'',fecha:r.fecha||'',moneda:r.moneda||'',fuente:r.fuente||'',consultado:r.consultado||new Date().toISOString()}});}
+   const est={declarado:!!r.declarado,estado:r.estado||'',observaciones:r.observaciones||'',folio:r.folio||'',fecha:r.fecha||'',moneda:r.moneda||'',fuente:r.fuente||'',consultado:r.consultado||new Date().toISOString()};
+   await putE(`rcvsii/${ym}`,{...prev,ym,f29estado:est});
+   /* Copia en la ficha de la empresa para el Panel de cartera; si el SII dice declarado,
+      la tarea del F29 queda marcada sola en el Calendario. */
+   const ee=emp();
+   if(ee){const patch={f29estado:{...((ee.f29estado)||{}),[ym]:est}};
+    if(est.declarado&&!(((ee.tareas||{})['F29-'+ym])||(ee.cerradoHasta||'')>=ym))patch.tareas={...((ee.tareas)||{}),['F29-'+ym]:true};
+    await saveEmp(patch)}}
   else fallos.push('estado F29: '+msgErr(r));
   S.f.resumenSii={msg:'',err:fallos.length?('No se pudo actualizar todo: '+fallos.join(' · ')):''};
   toast(fallos.length?`Actualización parcial del SII: ${fallos.length} consulta(s) con error`:`Datos del SII de ${ym} actualizados`,fallos.length?'err':undefined);

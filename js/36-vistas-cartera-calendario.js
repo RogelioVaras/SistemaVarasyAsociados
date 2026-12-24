@@ -10,9 +10,14 @@ function withEmp(e,fn){if(e.id===S.empId&&ready())return fn();const d=(S.cartera
  try{return fn()}finally{S.empId=save.empId;KINDS.forEach(k=>S[k]=save[k]);inval()}}
 const venceF29=ym=>{const [y,m]=ym.split('-').map(Number);return `${m===12?y+1:y}-${pad(m===12?1:m+1)}-20`};
 function tareaHecha(e,key){if((e.tareas||{})[key])return true;if(key.startsWith('F29-')&&(e.cerradoHasta||'')>=key.slice(4))return true;return false}
+/* Estado del F29 que respondió el SII para ese mes: primero la copia en la ficha de la
+   empresa (así el Panel de cartera lo conoce para todas), y si no está, el caché del mes. */
+function f29SiiDe(e,ym){const a=((e&&e.f29estado)||{})[ym];if(a)return a;if(e&&e.id===S.empId){const b=((S.rcvsii||{})[ym]||{}).f29estado;if(b)return b}return null}
 function alertasEmp(e,ym){const out=[];const add=(nivel,txt)=>out.push({nivel,txt});const [y,m]=ym.split('-').map(Number);const fin=`${ym}-${pad(new Date(y,m,0).getDate())}`;
  const iv=ivaMes(ym);const r=S.rcv[ym]||{};const nDocs=((r.compras||[]).length)+((r.ventas||[]).length);
- const dl=dias(hoy(),venceF29(ym));if(!tareaHecha(e,'F29-'+ym)){if(dl<0)add('bad',`F29 de ${MESES[m-1].toLowerCase()} venció hace ${-dl} días y no está marcado como declarado`);else if(dl<=7)add('warn',`F29 vence en ${dl} días (${fmt(iv.total)} a pagar)`)}
+ const dl=dias(hoy(),venceF29(ym));const sii=f29SiiDe(e,ym);
+ if(sii&&sii.declarado){const det=[sii.folio?'folio '+sii.folio:'',sii.fecha?'presentado el '+sii.fecha:''].filter(Boolean).join(' · ');add('info',`F29 de ${MESES[m-1].toLowerCase()} declarado en el SII${det?' ('+det+')':''}`)}
+ else if(!tareaHecha(e,'F29-'+ym)){if(dl<0)add('bad',`F29 de ${MESES[m-1].toLowerCase()} venció hace ${-dl} días y ${sii?'el SII no registra la declaración':'no está marcado como declarado'}`);else if(dl<=7)add('warn',`F29 vence en ${dl} días (${fmt(iv.total)} a pagar)`)}
  if(!nDocs)add('warn','Sin compras ni ventas registradas en el mes');
  let nObs=0;for(const k of ['compras','ventas']){const NM=nombresPorRut(k);nObs+=(r[k]||[]).filter(d=>obsDoc(d,k,NM).length).length}if(nObs)add('warn',`${nObs} documento(s) con observaciones en compras o ventas`);
  const desc=asientos().filter(a=>a.fecha.startsWith(String(y))&&!cuadra(a)).length;if(desc)add('bad',`${desc} asiento(s) descuadrados en ${y}`);

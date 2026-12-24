@@ -155,14 +155,16 @@ type Alerta = { nivel: 'alta' | 'media'; texto: string };
 async function alertasDeEmpresa(id: string, data: any, ym: string, iso: string): Promise<Alerta[]> {
   const out: Alerta[] = [];
 
-  // F29 del mes anterior sin declarar
+  // F29 del mes anterior sin declarar (si el SII ya lo muestra declarado en la ficha, no hay alerta)
   const prev = prevYm(ym);
   const tareas = data.tareas || {};
   const cerrado = String(data.cerradoHasta || '');
-  if (!tareas['F29-' + prev] && !(cerrado && cerrado >= prev)) {
+  const estF29 = (data.f29estado || {})[prev] || null;
+  if (!(estF29 && estF29.declarado) && !tareas['F29-' + prev] && !(cerrado && cerrado >= prev)) {
     const vence = `${ym}-20`;
     const d = diasEntre(iso, vence);
-    if (d < 0) out.push({ nivel: 'alta', texto: `F29 de ${campoTxt(prev)} venció hace ${-d} días y no está marcado como declarado` });
+    const nota = estF29 ? 'el SII no registra la declaración' : 'no está marcado como declarado';
+    if (d < 0) out.push({ nivel: 'alta', texto: `F29 de ${campoTxt(prev)} venció hace ${-d} días y ${nota}` });
     else if (d <= 7) out.push({ nivel: 'media', texto: `F29 de ${campoTxt(prev)} vence en ${d === 0 ? 'hoy' : d + ' día(s)'} (${vence})` });
   }
 
@@ -275,9 +277,12 @@ async function revisarCartera(iso: string) {
     const id = String(d.path || '').split('/')[1];
     if (!id) continue;
     const data = d.data || {};
-    // Si el período del mes anterior ya está cerrado, el F29 se marca solo en el calendario.
+    // Si el período del mes anterior ya está cerrado, o el SII ya lo muestra declarado en la
+    // ficha de la empresa, el F29 se marca solo en el calendario.
     const prevMes = prevYm(ym);
-    if (data.cerradoHasta && String(data.cerradoHasta) >= prevMes) {
+    const estPrev = (data.f29estado || {})[prevMes] || null;
+    const porCierre = data.cerradoHasta && String(data.cerradoHasta) >= prevMes;
+    if (porCierre || (estPrev && estPrev.declarado)) {
       const tareas = data.tareas || {};
       if (!tareas['F29-' + prevMes]) {
         data.tareas = { ...tareas, ['F29-' + prevMes]: true };
