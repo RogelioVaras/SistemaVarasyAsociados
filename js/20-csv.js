@@ -4,7 +4,7 @@ async function bajarCSV(nombre,rows){
  const txt='﻿'+rows.map(r=>r.map(c=>{c=c==null?'':String(c);return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\r\n');
  await saveFile(nombre,txt)}
 const nomArchivo=(base,ext)=>`${base}_${rutClean((emp()||{}).rut)||'empresa'}_${S.mes?S.anio+'-'+pad(S.mes):S.anio}.${ext||'csv'}`;
-const PDFS=new Set(['diario','mayor','compras','ventas','honorarios','honPagar','cobrar','pagar','balance','eeff','f29','remu']);const NOCSV=new Set(['eeff']);
+const PDFS=new Set(['diario','mayor','compras','ventas','honorarios','honPagar','cobrar','pagar','balance','eeff','ccostos','f29','remu']);const NOCSV=new Set(['eeff']);
 const csvBtn=(what,lbl)=>canDl()?`${NOCSV.has(what)?'':`<button class="btn sm" data-act="csv" data-what="${what}">${lbl||'CSV'}</button><button class="btn sm" data-act="xlsx" data-what="${what}">${lbl?lbl.replace(/^CSV/,'Excel'):'Excel'}</button>`}${PDFS.has(what)?`<button class="btn sm" data-act="pdf" data-what="${what}">PDF</button>`:''}`:'';const expBtns=csvBtn;
 /* ============ Excel (.xlsx) sin librerías externas ============ */
 /* Un .xlsx es un ZIP con XML. Se arma sin compresión (método 0) y con cadenas en línea;

@@ -62,8 +62,9 @@ function vComprobante(){const e=emp();if(!e)return head('Registrar comprobante c
 function vDiario(){const e=emp();if(!e)return head('Libro diario','')+noEmp();if(!ready())return loading();
  const R=rango();const q=norm(S.q);const qn=rutClean(S.q);const qm=Math.round(pn(S.q));
  const hit=a=>!q||norm(a.glosa).includes(q)||(a.lineas||[]).some(l=>(qn.length>=3&&rutClean(l.rut).includes(qn))||String(l.ref||'')===S.q.trim()||(qm&&(Math.round(l.debe)===qm||Math.round(l.haber)===qm))||norm(ctaNom(l.cuenta)).includes(q)||l.cuenta===S.q.trim());
- const lista=asientos().filter(a=>enRango(a.fecha,R)&&hit(a));const D=sum(lista,a=>sum(a.lineas,l=>l.debe)),H=sum(lista,a=>sum(a.lineas,l=>l.haber));
- return head('Libro diario',`${esc(perTxt())} · ${lista.length} asientos${cerrado()?` · cerrado hasta ${cerradoTxt()}`:''}`,`<input id="diario-q" data-q="1" value="${esc(S.q)}" placeholder="Buscar glosa, cuenta, RUT o monto" style="min-width:min(260px,100%)">${csvBtn('diario')}`)+
+ const cc=centroFiltroVal(S.diarioCc);const pasaCC=a=>cc===undefined||(a.lineas||[]).some(l=>(l.cc||'')===cc);
+ const lista=asientos().filter(a=>enRango(a.fecha,R)&&hit(a)&&pasaCC(a));const D=sum(lista,a=>sum(a.lineas,l=>l.debe)),H=sum(lista,a=>sum(a.lineas,l=>l.haber));
+ return head('Libro diario',`${esc(perTxt())} · ${lista.length} asientos${cc!==undefined?` · Centro: ${esc(centroFiltroTxt(S.diarioCc))}`:''}${cerrado()?` · cerrado hasta ${cerradoTxt()}`:''}`,`<input id="diario-q" data-q="1" value="${esc(S.q)}" placeholder="Buscar glosa, cuenta, RUT o monto" style="min-width:min(260px,100%)">${centrosDe().length?`<label class="fl" style="min-width:min(200px,100%)">Centro de costo<select id="diario-cc" data-top="diariocc">${centroFiltroOpts(S.diarioCc)}</select></label>`:''}${csvBtn('diario')}`)+
  `<div class="sheet">${lista.length?`<div class="scroll"><table><thead><tr><th>N° / Cuenta</th><th>Fecha / Detalle</th><th class="n">Debe</th><th class="n">Haber</th><th></th></tr></thead><tbody>
  ${lista.map(a=>{const kind=a.origen&&a.origen.kind;const lock=bloq(a.fecha);const canEdit=!lock&&(!kind||['banco','pago','saldos'].includes(kind));const canDel=!lock&&!['compras','ventas'].includes(kind);
  const au=autorTxt(a);return `<tr class="ah"><td>${a.numero}</td><td><b>${esc(a.glosa)}</b> <span class="muted">· ${fd(a.fecha)} · ${esc(a.tipo||'')}</span> ${kind?`<span class="pill acc">${ORIGEN_TXT[kind]||kind}</span>`:''} ${cuadra(a)?'':'<span class="pill bad">Descuadrado</span>'}${au?`<br><span class="autor">${au}</span>`:''}</td><td></td><td></td><td><div class="row" style="justify-content:flex-end">${lock?'<span class="pill">Período cerrado</span>':''}<button class="btn sm ghost" data-act="ed-pdf" data-id="${a.id}" title="Descargar el comprobante en PDF">PDF</button></div></td></tr>
@@ -82,14 +83,15 @@ function vMayor(){const e=emp();if(!e)return head('Libro mayor','')+noEmp();if(!
  const todosAnios=!!S.mayorTodosAnios;const per=mayorPerTxt();const usadas=mayorCuentas(todosAnios);
  if(S.mayorCta!==MAYOR_TODAS&&(!S.mayorCta||!cm()[S.mayorCta]))S.mayorCta=usadas[0]||plan()[0].codigo;
  const cta=S.mayorCta;
+ const selCC=centrosDe().length?`<label class="fl" style="min-width:min(240px,100%)">Centro de costo<select id="mayor-cc" data-top="mayorcc">${centroFiltroOpts(S.mayorCc)}</select></label>`:'';
  const sel=`<label class="fl" style="min-width:min(380px,100%)">Cuenta<select id="mayor-cta" class="cta-busca" data-top="mayor"><option value="${MAYOR_TODAS}"${cta===MAYOR_TODAS?' selected':''}>Todas las cuentas</option>${plan().map(c=>`<option value="${c.codigo}"${c.codigo===cta?' selected':''}>${c.codigo} ${esc(c.nombre)}${usadas.includes(c.codigo)?'':' (sin movimientos)'}</option>`).join('')}</select></label>`;
  if(cta===MAYOR_TODAS){
   return head('Libro mayor',`${esc(per)} · saldo positivo = deudor, entre paréntesis = acreedor · ${usadas.length} cuenta(s) con movimientos`,csvBtn('mayor'))+
-  `<div class="sheet"><div class="sheet-h">${sel}<span class="sub">Las cuentas del plan sin movimientos no se listan.</span></div></div>`+
+  `<div class="sheet"><div class="sheet-h">${sel}${selCC}<span class="sub">Las cuentas del plan sin movimientos no se listan.</span></div></div>`+
   (usadas.length?usadas.map(k=>`<div class="sheet"><div class="sheet-h"><h2>${k} · ${esc(ctaNom(k))}</h2><span class="pill">${GRUPOS[(cm()[k]||{}).grupo]||''}</span></div>${mayorTabla(k,todosAnios)}</div>`).join(''):
    `<div class="sheet"><div class="empty"><h3>Sin movimientos en ${esc(per)}</h3><p>Todavía no hay cuentas con movimientos.</p></div></div>`)}
  return head('Libro mayor',`${esc(per)} · saldo positivo = deudor, entre paréntesis = acreedor`,csvBtn('mayor'))+
- `<div class="sheet"><div class="sheet-h">${sel}<span class="pill">${GRUPOS[(cm()[cta]||{}).grupo]||''}</span></div>${mayorTabla(cta,todosAnios)}</div>`}
+ `<div class="sheet"><div class="sheet-h">${sel}${selCC}<span class="pill">${GRUPOS[(cm()[cta]||{}).grupo]||''}</span></div>${mayorTabla(cta,todosAnios)}</div>`}
 
 
 /* ---- Buzón de facturas de compra recibidas por correo ---- */

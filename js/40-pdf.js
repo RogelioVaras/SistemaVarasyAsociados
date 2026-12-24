@@ -78,14 +78,14 @@ function exportPDF(w,id){const e=emp();if(!e)return;const R=rango();const per=pe
  if(w==='diario'){const rows=[];let D=0,H=0;for(const a of asientos().filter(a=>enRango(a.fecha,R))){rows.push({style:'sub',cells:[String(a.numero),`${fd(a.fecha)} · ${a.tipo||''} · ${a.glosa}`,'','']});for(const l of a.lineas){D+=+l.debe||0;H+=+l.haber||0;rows.push({indent:1,cells:[l.cuenta,ctaNom(l.cuenta)+(l.rut?` · ${rutFmt(l.rut)}`:'')+(l.glosa?` · ${l.glosa}`:''),FZ(l.debe),FZ(l.haber)]})}}
   rows.push({style:'tot',cells:['','Totales del período',F(D),F(H)]});rep={title:'Libro diario',sub:per,cols:[{h:'N° / Cuenta',w:1},{h:'Detalle',w:4.6},{h:'Debe',w:1.3,align:'right'},{h:'Haber',w:1.3,align:'right'}],rows}}
  else if(w==='mayor'){
-  const todosAnios=!!S.mayorTodosAnios;const perMayor=mayorPerTxt();
+  const todosAnios=!!S.mayorTodosAnios;const perMayor=mayorPerTxt();const ccTxt=centroFiltroVal(S.mayorCc)!==undefined?' · Centro: '+centroFiltroTxt(S.mayorCc):'';
   const colsMayor=[{h:'Fecha',w:1},{h:'N°',w:.6},{h:'Glosa',w:4},{h:'Debe',w:1.2,align:'right'},{h:'Haber',w:1.2,align:'right'},{h:'Saldo',w:1.3,align:'right'}];
   if(todosAnios)nombreFijo=`libro_mayor_${rutClean(e.rut)}_${S.mayorCta===MAYOR_TODAS?'todas_las_cuentas_':''}todos_los_anios.pdf`;
   if(S.mayorCta===MAYOR_TODAS){const rows=[];for(const k of mayorCuentas(todosAnios)){const {si,movs}=mayorData(k,todosAnios);let s=si;let D=0,H=0;rows.push({style:'sub',cells:['','',`${k} · ${ctaNom(k)}`,'','',F(si)]});for(const {a,l} of movs){s+=(+l.debe||0)-(+l.haber||0);D+=+l.debe||0;H+=+l.haber||0;rows.push([fd(a.fecha),String(a.numero),a.glosa+(l.glosa?' · '+l.glosa:''),FZ(l.debe),FZ(l.haber),F(s)])}
    rows.push({style:'tot',cells:['','','Totales y saldo final',F(D),F(H),F(s)]});rows.push(['','','','','',''])}
-   rep={title:'Libro mayor',sub:`Todas las cuentas · ${perMayor}`,cols:colsMayor,rows}}
+   rep={title:'Libro mayor',sub:`Todas las cuentas · ${perMayor}${ccTxt}`,cols:colsMayor,rows}}
   else{const {si,movs}=mayorData(S.mayorCta,todosAnios);let s=si;const rows=[{style:'sub',cells:['','','Saldo inicial','','',F(si)]}];let D=0,H=0;for(const {a,l} of movs){s+=(+l.debe||0)-(+l.haber||0);D+=+l.debe||0;H+=+l.haber||0;rows.push([fd(a.fecha),String(a.numero),a.glosa+(l.glosa?' · '+l.glosa:''),FZ(l.debe),FZ(l.haber),F(s)])}
-   rows.push({style:'tot',cells:['','','Totales y saldo final',F(D),F(H),F(s)]});rep={title:'Libro mayor',sub:`${ctaTxt(S.mayorCta)} · ${perMayor}`,cols:colsMayor,rows}}}
+   rows.push({style:'tot',cells:['','','Totales y saldo final',F(D),F(H),F(s)]});rep={title:'Libro mayor',sub:`${ctaTxt(S.mayorCta)} · ${perMayor}${ccTxt}`,cols:colsMayor,rows}}}
  else if(w==='compras'||w==='ventas'){const sg=d=>+d.tipo===61?-1:1;const docs=docsDe(w).filter(d=>enRango(d.fecha,R)).sort((a,b)=>a.fecha<b.fecha?-1:1);const rows=docs.map(d=>[CORTO[d.tipo]||String(d.tipo),d.folio,fd(d.fecha),rutFmt(d.rut),d.razon,FZ(d.exento),FZ(d.neto),FZ((+d.iva||0)+(+d.ivaUC||0)),F(d.total)]);
   rows.push({style:'tot',cells:['','','','',`Totales (${docs.length} documentos; notas de crédito restan)`,F(sum(docs,d=>sg(d)*d.exento)),F(sum(docs,d=>sg(d)*d.neto)),F(sum(docs,d=>sg(d)*((+d.iva||0)+(+d.ivaUC||0)))),F(sum(docs,d=>sg(d)*d.total))]});
   rep={title:w==='compras'?'Libro de compras':'Libro de ventas',sub:per,land:1,cols:[{h:'Tipo',w:.7},{h:'Folio',w:1},{h:'Fecha',w:.9},{h:'RUT',w:1.1},{h:'Razón social',w:3.2},{h:'Exento',w:1,align:'right'},{h:'Neto',w:1.1,align:'right'},{h:'IVA',w:1,align:'right'},{h:'Total',w:1.2,align:'right'}],rows}}
@@ -143,7 +143,16 @@ function exportPDF(w,id){const e=emp();if(!e)return;const R=rango();const per=pe
   rows.push({style:'tot',cells:['','Totales','','','',F(sum(ver,r=>r.bruto)),F(sum(ver,r=>r.ret)),F(sum(ver,r=>r.total)),F(sum(ver,r=>r.pagado)),F(sum(ver,r=>r.pend)),'']});
   rep={title:'Boletas de honorarios por pagar',sub:`${per} · plazo ${plazo} días · la deuda es el líquido (bruto menos retención)`,land:1,
    cols:[{h:'RUT',w:1.1},{h:'Prestador',w:3},{h:'N° boleta',w:.8},{h:'Fecha',w:.9},{h:'Vence',w:.9},{h:'Bruto',w:1.1,align:'right'},{h:'Retención',w:1.1,align:'right'},{h:'Líquido',w:1.1,align:'right'},{h:'Pagado',w:1.1,align:'right'},{h:'Pendiente',w:1.2,align:'right'},{h:'Días',w:.6,align:'right'}],rows}}
-  else if(w==='semanal'){const r=repSemanalPDF(id);if(!r){toast('No hay datos en ese corte.','err');return}return saveFile(r.nombre,r.bytes)}
+ else if(w==='ccostos'){const r=centrosResumen();const rows=[];
+  for(const b of r.bloques){rows.push({style:'sub',cells:[b.titulo,...r.cols.map(()=>''),'']});
+   for(const f of b.filas)rows.push({indent:1,cells:[`${f.cuenta} ${f.nombre}`,...r.cols.map(c=>FZ(f.vals[c]||0)),FZ(f.total)]});
+   rows.push({style:'sub',cells:[`Total ${b.titulo}`,...r.cols.map(c=>FZ(b.sub.vals[c]||0)),F(b.sub.total)]})}
+  rows.push({style:'tot',cells:['Resultado por centro',...r.cols.map(c=>F(r.porCol[c].res)),F(r.totRes)]});
+  const pctP=v=>v?(v*100).toFixed(1).replace('.',',')+'%':'—';
+  rows.push({cells:['Participación en costos y gastos',...r.cols.map(c=>pctP(r.porCol[c].pct)),'100,0%']});
+  rep={title:'Resultados por centro de costo',sub:`Del 01-01-${S.anio} al ${fd(R[1])} · ingresos suman, costos y gastos restan (entre paréntesis)`,land:1,
+   cols:[{h:'Cuenta',w:2.8},...r.cols.map(c=>({h:r.ccNom(c),w:1.2,align:'right'})),{h:'Total',w:1.2,align:'right'}],rows,firmas:[['Representante legal',e.repLegal||''],['Contador','']]}}
+ else if(w==='semanal'){const r=repSemanalPDF(id);if(!r){toast('No hay datos en ese corte.','err');return}return saveFile(r.nombre,r.bytes)}
 if(!rep)return;const bytes=pdfReport(rep);const name=nombreFijo||(w==='liq'?`liquidacion_${(((S.remu[ymSel()]||{}).liqs||[]).find(x=>x.tid===id)||{}).rut||''}_${ymSel()}.pdf`:nomArchivo(rep.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'_')).replace(/\.csv$/,'.pdf'));
  return saveFile(name,bytes)}
 

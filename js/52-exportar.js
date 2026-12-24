@@ -32,6 +32,14 @@ function exportar(w,fmt){const e=emp();const R=rango();const ext=fmt==='xlsx'?'x
  if(w==='f22'){const x=rentaCalc();const rows=[['Formulario 22 · borrador de trabajo',`Año tributario ${S.anio+1}`],['Concepto','Monto'],...x.lines.map(([t,v])=>[t,Math.round(v)]),['Base del ejercicio',x.base],['Pérdida anterior',-x.perd],['Base afecta',x.baseAf],['Tasa %',x.tasa],['Impuesto primera categoría',x.idpc],['PPM',-x.ppm],[x.res>=0?'Saldo a pagar':'Saldo a devolver',Math.abs(x.res)]];return bajar(`f22_borrador_${rutClean(e.rut)}_AT${S.anio+1}.${ext}`,rows)}
  if(w==='plan'){return bajar(`plan_de_cuentas_${rutClean(e.rut)}.${ext}`,[['Código','Nombre','Grupo','Banco'],...plan().map(c=>[c.codigo,c.nombre,GRUPOS[c.grupo],c.banco?'Sí':''])])}
  if(w==='f29'){const x=ivaMes(ymSel());return bajar(nomArchivo('f29',ext),[['Código','Concepto','Monto'],['538','Total débitos',x.debito],['504','Remanente mes anterior',x.remAnt],['537','Total créditos',x.credito+x.remAnt],['89','IVA determinado',x.ivaPagar],['77','Remanente período siguiente',x.remSig],['563','Base imponible PPM',x.base],['115','Tasa PPM',x.tasa],['62','PPM',x.ppm],['151','Retención honorarios',x.ret],['91','Total a pagar',x.total]])}
+ if(w==='ccostos'){const r=centrosResumen();const vac=()=>Array(r.cols.length+2).fill('');
+  const out=[['Cuenta',...r.cols.map(c=>r.ccNom(c)),'Total']];
+  r.bloques.forEach(b=>{out.push([b.titulo,...vac().slice(1)]);
+   b.filas.forEach(f=>out.push([`${f.cuenta} ${f.nombre}`,...r.cols.map(c=>Math.round(f.vals[c]||0)),Math.round(f.total)]));
+   out.push([`Total ${b.titulo}`,...r.cols.map(c=>Math.round(b.sub.vals[c]||0)),Math.round(b.sub.total)])});
+  out.push(['Resultado por centro',...r.cols.map(c=>Math.round(r.porCol[c].res)),Math.round(r.totRes)]);
+  out.push(['Participación en costos y gastos (%)',...r.cols.map(c=>Math.round(r.porCol[c].pct*1000)/10),100]);
+  return bajar(nomArchivo('resultados_por_centro_de_costo',ext),out)}
  if(w==='conc'){const cta=bancoCta();const ym=ymSel();const [,h]=R;const all=movsTodos().filter(m=>m.cuenta===cta);const matched=new Set(all.filter(m=>m.match).map(m=>m.match));const rows=[['Origen','Fecha','Descripción','Monto']];
   lineasBanco(cta,h).filter(l=>!matched.has(l.k)).forEach(l=>rows.push(['Libro',fd(l.fecha),`N°${l.numero} ${l.glosa}`,l.monto]));all.filter(m=>m._ym===ym&&!m.match).forEach(m=>rows.push(['Banco',fd(m.fecha),m.desc,m.monto]));return bajar(nomArchivo('conciliacion_'+cta,ext),rows)}}
 

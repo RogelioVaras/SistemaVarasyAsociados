@@ -10,21 +10,26 @@ function vBalance(){const e=emp();if(!e)return head('Balance 8 columnas','')+noE
  </tbody></table></div></div>`}
 
 function vEeff(){const e=emp();if(!e)return head('Estados financieros','')+noEmp();if(!ready())return loading();
- const {A,M,prev,bal,cuentasG}=eeffData();const [,h]=rango();
- const er=[['ING','Ingresos de explotación',false],['COS','Costo de ventas',true],['GAS','Gastos de administración y ventas',true],['IMP','Impuesto a la renta',true]];
- const tot=(map,g,deud)=>map?sum(cuentasG(g),c=>bal(map,c.codigo,deud)):0;
- const ing=tot(A,'ING',false),cos=tot(A,'COS',true),gas=tot(A,'GAS',true),imp=tot(A,'IMP',true);const mi=tot(M,'ING',false),mc=tot(M,'COS',true),mg=tot(M,'GAS',true),mimp=tot(M,'IMP',true);
- const resA=ing-cos-gas-imp,resM=mi-mc-mg-mimp;const colM=!!M;
- const rowsER=(g,t,deud)=>`<tr class="sub"><td colspan="${colM?3:2}">${t}</td></tr>`+cuentasG(g).map(c=>`<tr class="indent"><td>${c.codigo} ${esc(c.nombre)}</td>${colM?`<td class="n">${fmt(bal(M,c.codigo,deud))}</td>`:''}<td class="n">${fmt(bal(A,c.codigo,deud))}</td></tr>`).join('');
+ const {A,M,prev,bal,cuentasG,Af,Mf,ccFiltro}=eeffData();const [,h]=rango();
+ const filtrado=ccFiltro!==undefined;const AE=Af||A;const ME=filtrado?(Mf||{}):M;const colM=filtrado?!!S.mes:!!M;
+ const cg=filtrado?(g=>plan().filter(c=>c.grupo===g&&AE[c.codigo])):cuentasG;
+ const tot=(map,g,deud)=>map?sum(cg(g),c=>bal(map,c.codigo,deud)):0;
+ const totAll=(map,g,deud)=>map?sum(cuentasG(g),c=>bal(map,c.codigo,deud)):0;
+ const ing=tot(AE,'ING',false),cos=tot(AE,'COS',true),gas=tot(AE,'GAS',true),imp=tot(AE,'IMP',true);const mi=tot(ME,'ING',false),mc=tot(ME,'COS',true),mg=tot(ME,'GAS',true),mimp=tot(ME,'IMP',true);
+ const resA=ing-cos-gas-imp,resM=mi-mc-mg-mimp;
+ const resFull=totAll(A,'ING',false)-totAll(A,'COS',true)-totAll(A,'GAS',true)-totAll(A,'IMP',true);
+ const rowsER=(g,t,deud)=>`<tr class="sub"><td colspan="${colM?3:2}">${t}</td></tr>`+cg(g).map(c=>`<tr class="indent"><td>${c.codigo} ${esc(c.nombre)}</td>${colM?`<td class="n">${fmt(bal(ME,c.codigo,deud))}</td>`:''}<td class="n">${fmt(bal(AE,c.codigo,deud))}</td></tr>`).join('');
  const lineER=(t,m,a,cls='sub')=>`<tr class="${cls}"><td>${t}</td>${colM?`<td class="n">${fmt(m)}</td>`:''}<td class="n">${fmt(a)}</td></tr>`;
  const sec=(g,deud)=>cuentasG(g).map(c=>`<tr class="indent"><td>${c.codigo} ${esc(c.nombre)}</td><td class="n">${fmt(bal(A,c.codigo,deud))}</td></tr>`).join('');
- const tAC=tot(A,'AC',true),tANC=tot(A,'ANC',true),tPC=tot(A,'PC',false),tPNC=tot(A,'PNC',false),tPAT=tot(A,'PAT',false);const ant=prev.haber-prev.debe;const tPatr=tPAT+ant+resA;
+ const tAC=totAll(A,'AC',true),tANC=totAll(A,'ANC',true),tPC=totAll(A,'PC',false),tPNC=totAll(A,'PNC',false),tPAT=totAll(A,'PAT',false);const ant=prev.haber-prev.debe;const tPatr=tPAT+ant+resFull;
  const ok=Math.round(tAC+tANC)===Math.round(tPC+tPNC+tPatr);
- return head('Estados financieros',`${esc(e.razon)} · RUT ${rutFmt(e.rut)} · al ${fd(h)}`,csvBtn('eeff'))+
- `<div class="grid2"><div class="sheet"><div class="sheet-h"><h2>Estado de resultados</h2><span class="sub">Ejercicio ${S.anio}</span></div><div class="scroll"><table><thead><tr><th>Concepto</th>${colM?`<th class="n">${MESES[S.mes-1]}</th>`:''}<th class="n">Acumulado</th></tr></thead><tbody>
+ const selCC=centrosDe().length?`<label class="fl" style="min-width:min(240px,100%)">Centro de costo<select id="eeff-cc" data-top="eeffcc">${centroFiltroOpts(S.eeffCc)}</select></label>`:'';
+ return head('Estados financieros',`${esc(e.razon)} · RUT ${rutFmt(e.rut)} · al ${fd(h)}${filtrado?` · Centro de costo: ${esc(centroFiltroTxt(S.eeffCc))}`:''}`,selCC+csvBtn('eeff'))+
+ (filtrado?`<div class="note" style="margin-bottom:10px">Estado de resultados filtrado por centro de costo: solo suma las líneas de ese centro. El balance general sigue mostrando la empresa completa.</div>`:'')+
+ `<div class="grid2"><div class="sheet"><div class="sheet-h"><h2>Estado de resultados${filtrado?` · ${esc(centroFiltroTxt(S.eeffCc))}`:''}</h2><span class="sub">Ejercicio ${S.anio}</span></div><div class="scroll"><table><thead><tr><th>Concepto</th>${colM?`<th class="n">${MESES[S.mes-1]}</th>`:''}<th class="n">Acumulado</th></tr></thead><tbody>
  ${rowsER('ING','Ingresos de explotación',false)}${rowsER('COS','Costo de ventas',true)}${lineER('Margen bruto',mi-mc,ing-cos)}
  ${rowsER('GAS','Gastos de administración y ventas',true)}${lineER('Resultado antes de impuesto',mi-mc-mg,ing-cos-gas)}
- ${cuentasG('IMP').length?rowsER('IMP','Impuesto a la renta',true):''}${lineER(resA>=0?'Utilidad del ejercicio':'Pérdida del ejercicio',resM,resA,'tot')}
+ ${cg('IMP').length?rowsER('IMP','Impuesto a la renta',true):''}${lineER(resA>=0?'Utilidad del ejercicio':'Pérdida del ejercicio',resM,resA,'tot')}
  </tbody></table></div></div>
  <div class="sheet"><div class="sheet-h"><h2>Balance general clasificado</h2>${ok?'<span class="pill ok">Activo = Pasivo + Patrimonio</span>':'<span class="pill bad">No cuadra</span>'}</div><div class="scroll"><table><tbody>
  <tr class="sub"><td>Activo corriente</td><td class="n">${fmt(tAC)}</td></tr>${sec('AC',true)}
@@ -34,9 +39,29 @@ function vEeff(){const e=emp();if(!e)return head('Estados financieros','')+noEmp
  <tr class="sub"><td>Pasivo no corriente</td><td class="n">${fmt(tPNC)}</td></tr>${sec('PNC',false)}
  <tr class="sub"><td>Patrimonio</td><td class="n">${fmt(tPatr)}</td></tr>${sec('PAT',false)}
  ${Math.round(ant)?`<tr class="indent"><td>Resultados de ejercicios anteriores sin cerrar</td><td class="n">${fmt(ant)}</td></tr>`:''}
- <tr class="indent"><td>Resultado del ejercicio</td><td class="n">${fmt(resA)}</td></tr>
+ <tr class="indent"><td>Resultado del ejercicio</td><td class="n">${fmt(resFull)}</td></tr>
  <tr class="tot"><td>Total pasivos y patrimonio</td><td class="n">${fmt(tPC+tPNC+tPatr)}</td></tr>
  </tbody></table></div></div></div>`}
+
+/* Resultados por centro de costo: matriz cuentas de resultado x centro, con subtotales,
+   resultado por centro y participación en los costos y gastos. */
+function vCentrosRes(){const e=emp();if(!e)return head('Resultados por centro de costo','')+noEmp();if(!ready())return loading();
+ const r=centrosResumen();const [,h]=rango();
+ const cabs=`<th>Cuenta</th>${r.cols.map(c=>`<th class="n">${esc(r.ccNom(c))}</th>`).join('')}<th class="n">Total</th>`;
+ const celda=(vals,key)=>`<td class="n">${fz(vals[key]||0)}</td>`;
+ if(!r.cols.length)return head('Resultados por centro de costo',`Del 01-01-${S.anio} al ${fd(h)}`)+`<div class="sheet"><div class="empty"><h3>Sin centros de costo</h3><p>Crea los centros en <a href="#centros">Administración → Centros de costo</a>.</p></div></div>`;
+ const cuerpo=r.bloques.map(b=>`<tr class="sub"><td colspan="${r.cols.length+2}">${esc(b.titulo)}</td></tr>`+
+  b.filas.map(f=>`<tr class="indent"><td>${f.cuenta} ${esc(f.nombre)}</td>${r.cols.map(c=>celda(f.vals,c)).join('')}<td class="n"><b>${fz(f.total)}</b></td></tr>`).join('')+
+  `<tr class="sub"><td>Total ${esc(b.titulo.toLowerCase())}</td>${r.cols.map(c=>celda(b.sub.vals,c)).join('')}<td class="n">${fmt(b.sub.total)}</td></tr>`).join('');
+ const pct=v=>v?(v*100).toFixed(1).replace('.',',')+'%':'—';
+ return head('Resultados por centro de costo',`Del 01-01-${S.anio} al ${fd(h)} · ingresos suman, costos y gastos restan (entre paréntesis)`,csvBtn('ccostos'))+
+ `<div class="kpis"><div class="kpi"><span>Ingresos del período</span><b>${fmt(r.totIng)}</b></div><div class="kpi"><span>Costos y gastos</span><b>${fmt(r.totGas)}</b></div><div class="kpi"><span>Resultado del período</span><b>${fmt(r.totRes)}</b></div><div class="kpi"><span>Centros con movimientos</span><b>${r.cols.filter(c=>c!==''&&r.porCol[c].res).length} / ${r.cols.filter(c=>c!=='').length}</b></div></div>
+ <div class="sheet">${r.filas.length?`<div class="scroll"><table><thead><tr>${cabs}</tr></thead><tbody>
+ ${cuerpo}
+ <tr class="sub"><td>Resultado por centro</td>${r.cols.map(c=>`<td class="n"><b>${fmt(r.porCol[c].res)}</b></td>`).join('')}<td class="n"><b>${fmt(r.totRes)}</b></td></tr>
+ <tr><td>Participación en costos y gastos</td>${r.cols.map(c=>`<td class="n">${pct(r.porCol[c].pct)}</td>`).join('')}<td class="n">100,0%</td></tr>
+ </tbody></table></div>`:'<div class="empty"><h3>Sin movimientos de resultado en el período</h3><p>Registra gastos o ingresos con centro de costo y vuelve a esta pantalla.</p></div>'}</div>
+ <p class="muted" style="font-size:12.5px;margin:0">Las líneas sin centro de costo se muestran en la columna «Sin centro». Si la cuenta tiene movimientos en un centro que ya no está en el catálogo, aparece con su código.</p>`}
 
 /* ---- Facturas por cobrar y por pagar: una fila por documento registrado, con filtros ---- */
 const FX_TRAMOS=['0-30','31-60','61-90','más de 90'];

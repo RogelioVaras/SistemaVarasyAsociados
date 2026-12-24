@@ -5,9 +5,9 @@ const cerrado=()=>(emp()||{}).cerradoHasta||'';
 const cerradoTxt=()=>{const c=cerrado();return c?`${MESES[+c.slice(5,7)-1].toLowerCase()} ${c.slice(0,4)}`:''};
 const bloq=f=>!!f&&!!cerrado()&&String(f).slice(0,7)<=cerrado();
 function chkBloq(...fs){if(fs.some(bloq)){toast(`Los períodos hasta ${cerradoTxt()} están cerrados. Ábrelos en Cierre y apertura para modificarlos.`,'err');throw new Error('bloq')}}
-function acumulados(hasta,anio,desde){const ini=`${anio}-01-01`;const m={};const prev={debe:0,haber:0};
+function acumulados(hasta,anio,desde,cc){const ini=`${anio}-01-01`;const m={};const prev={debe:0,haber:0};
  for(const a of asientos()){if(a.fecha>hasta)break;if(desde&&a.fecha<desde)continue;if(a.origen&&a.origen.kind==='cierre'&&a.fecha>=ini)continue;
-  for(const l of a.lineas||[]){const c=cm()[l.cuenta];const res=c?RES.has(c.grupo):false;const d=+l.debe||0,h=+l.haber||0;
+  for(const l of a.lineas||[]){if(cc!==undefined&&((l.cc||'')!==cc))continue;const c=cm()[l.cuenta];const res=c?RES.has(c.grupo):false;const d=+l.debe||0,h=+l.haber||0;
    if(!desde&&res&&a.fecha<ini){prev.debe+=d;prev.haber+=h;continue}
    const x=m[l.cuenta]||(m[l.cuenta]={debe:0,haber:0});x.debe+=d;x.haber+=h}}
  return{m,prev}}
@@ -34,6 +34,10 @@ const centroValido=c=>!!c&&centrosDe().some(x=>String(x.codigo)===String(c)&&x.a
 const grupoRes=c=>{const x=cm()[c];return !!x&&RES.has(x.grupo)};
 const exigirCentro=()=>!!(emp()||{}).exigirCentro;
 const centroOpciones=(sel='',vacio='Sin centro')=>`<option value="">${esc(vacio)}</option>`+centrosActivos().map(c=>`<option value="${esc(c.codigo)}" ${String(sel)===String(c.codigo)?'selected':''}>${esc(c.codigo)} · ${esc(c.nombre)}</option>`).join('');
+/* Filtros de reportes por centro: valor de selección '' o '__todos__' = todos; '__sin__' = líneas sin centro. */
+const centroFiltroVal=v=>!v||v==='__todos__'?undefined:(v==='__sin__'?'':String(v));
+const centroFiltroTxt=v=>{const x=centroFiltroVal(v);return x===undefined?'Todos los centros':x===''?'Sin centro':centroTxt(x)};
+const centroFiltroOpts=actual=>`<option value="">Todos los centros</option><option value="__sin__" ${actual==='__sin__'?'selected':''}>Sin centro</option>`+centrosDe().map(c=>`<option value="${esc(c.codigo)}" ${String(actual)===String(c.codigo)?'selected':''}>${esc(c.codigo)} · ${esc(c.nombre)}${c.activo===false?' (inactivo)':''}</option>`).join('');
 function asientoDeDoc(kind,d,numero){const k=claves();const s=+d.tipo===61?-1:1;const L=[];const cc=d.cc?String(d.cc):'';
  const add=(cuenta,monto,lado,aux)=>{monto=Math.round(monto||0);if(!monto)return;let debe=0,haber=0;if((lado==='D')===(s>0))debe=monto;else haber=monto;L.push({cuenta,debe,haber,...(aux&&d.rut?{rut:rutClean(d.rut),ref:String(d.folio)}:{}),...(cc&&grupoRes(cuenta)?{cc}:{})})};
  const total=Math.round(+d.total||0),iva=Math.round(+d.iva||0);

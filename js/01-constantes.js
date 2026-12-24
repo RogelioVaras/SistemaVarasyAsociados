@@ -36,7 +36,7 @@ const VIEWS=[
  ['Tesorería',[['ctacte','Cuentas corrientes'],['banco','Conciliación bancaria'],['conc-estado','Estado conciliación']]],
  ['Remuneraciones',[['trabajadores','Trabajadores'],['remu','Remuneraciones'],['remu-central','Centralización'],['env-liq','Enviar liquidaciones'],['vacaciones','Vacaciones'],['finiquitos','Finiquitos'],['licencias','Licencias'],['costo-laboral','Costo laboral'],['remu-descargas','Descargables']]],
  ['Impuestos y cierre',[['iva','IVA y F29'],['informe-iva','Informe de IVA'],['renta','Renta anual'],['cierre','Cierre y apertura']]],
- ['Reportes',[['cobrar','Facturas por cobrar'],['pagar','Facturas por pagar'],['honPagar','Boletas de honorarios por pagar'],['balance','Balance 8 columnas'],['eeff','Estados financieros']]],
+ ['Reportes',[['cobrar','Facturas por cobrar'],['pagar','Facturas por pagar'],['honPagar','Boletas de honorarios por pagar'],['balance','Balance 8 columnas'],['eeff','Estados financieros'],['ccostos','Resultados por centro']]],
  ['Administración',[['empresas','Empresas'],['usuarios','Usuarios'],['centros','Centros de costo'],['plan','Plan de cuentas'],['historial','Historial de cambios']]]
 ];
 /* Aviso de responsabilidad: va SOLO en los informes impresos (PDF), no en pantalla. */
