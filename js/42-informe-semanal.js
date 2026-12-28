@@ -527,13 +527,20 @@ const informeIvaPDF = (() => {
     const cr = comprasResumen(doc);
     const t = totales(doc);
     const pv = proveedores(doc);
-    const etiqueta = /^\d{4}-\d{2}$/.test(clave)
-      ? `INFORME MENSUAL ${clave.slice(5, 7)}.${clave.slice(2, 4)}`
-      : `INFORME SEMANAL ${String(clave).slice(8, 10)}-${String(clave).slice(5, 7)}`;
+    const tipoCorte = !/^\d{4}-\d{2}$/.test(clave);
+    const anio = String(ym).slice(0, 4);
+    const etiqueta = tipoCorte
+      ? `INFORME SEMANAL ${String(clave).slice(8, 10)}-${String(clave).slice(5, 7)}`
+      : `INFORME MENSUAL ${clave.slice(5, 7)}.${clave.slice(2, 4)}`;
+    const parcial = esParcial(doc, clave, ym, hoyIso);
+    const mesAnio = `${mesNombre(ym)} ${anio}`;
+    const mesAnioMin = `${mesMin(ym)} de ${anio}`;
     return {
-      clave, ym, doc, t, pv, cr, etiqueta,
-      nombre: mesNombre(ym), nombreMin: mesMin(ym), anio: String(ym).slice(0, 4),
-      parcial: esParcial(doc, clave, ym, hoyIso),
+      clave, ym, doc, t, pv, cr, etiqueta, tipoCorte, anio, parcial, mesAnio, mesAnioMin,
+      nombre: tipoCorte ? `Corte al ${fd(clave)}` : mesNombre(ym),
+      nombreMin: tipoCorte ? `corte al ${fd(clave)}` : mesMin(ym),
+      etqLarga: tipoCorte ? `${mesAnioMin} (corte al ${fd(clave)})` : mesAnioMin,
+      colTxt: tipoCorte ? `Corte al ${fd(clave)}` : `${mesAnio}${parcial ? ' (parcial)' : ''}`,
       ventasLbl: etiquetaVentas(doc), comprasLbl: etiquetaCompras(cr),
     };
   }
@@ -632,28 +639,19 @@ const informeIvaPDF = (() => {
     const claves = Object.keys(semanal).filter((k) => semanal[k]);
     const ymSel = mesDatos(docSel, fecha);
     const perB = construirPeriodo(docSel, fecha, ymSel, hoyIso);
+    // El informe se compara con el informe guardado inmediatamente anterior (del mismo tipo de
+    // clave: fecha de corte o mes), no con el informe del mes anterior.
+    const claveMes = (k) => /^\d{4}-\d{2}$/.test(k);
     let prevKey = null, perA = null;
-    const ymPrev = prevYm(ymSel);
     for (const k of claves) {
-      if (k === fecha) continue;
-      const d = semanal[k];
-      if (mesDatos(d, k) !== ymPrev) continue;
-      const mejor = !prevKey || k > prevKey || (k === prevKey && String(d.actualizado || '') > String(semanal[prevKey].actualizado || ''));
-      if (mejor) { prevKey = k; perA = construirPeriodo(d, k, ymPrev, hoyIso); }
+      if (k === fecha || claveMes(k) !== claveMes(fecha) || k >= fecha) continue;
+      if (!prevKey || k > prevKey) prevKey = k;
     }
-    const anteriorMismoMes = (ym, claveExcluir) => {
-      let best = null;
-      for (const k of claves) {
-        if (k === claveExcluir || !/^\d{4}-\d{2}-\d{2}$/.test(k) || k >= claveExcluir) continue;
-        if (mesDatos(semanal[k], k) !== ym) continue;
-        if (!best || k > best) best = k;
-      }
-      return best;
-    };
-    const prevCorteA = perA ? anteriorMismoMes(perA.ym, perA.clave) : null;
-    const prevCorteB = anteriorMismoMes(perB.ym, perB.clave);
-    const deltaA = prevCorteA ? totales(semanal[prevCorteA]) : null;
-    const deltaB = prevCorteB ? totales(semanal[prevCorteB]) : null;
+    if (prevKey) {
+      const d = semanal[prevKey];
+      perA = construirPeriodo(d, prevKey, mesDatos(d, prevKey), hoyIso);
+    }
+    const mismoMes = !!(perA && perA.ym === perB.ym);
 
     /* ---- Documento ---- */
     const pdf = new InfPDF();
@@ -793,8 +791,8 @@ const informeIvaPDF = (() => {
       lugar(84);
       pdf.rect(x, y, w, 15, COL_BLUE);
       pdf.text(x + 8, y + 10.5, 'Resumen tributario', { bold: 1, size: 8.6 });
-      if (perA_) pdf.text(x + wLab + wCol, y + 10.5, mesTxt(perA_.ym), { bold: 1, size: 8.2, align: 'right' });
-      pdf.text(x + w, y + 10.5, perB_.parcial ? `${mesTxt(perB_.ym)} (parcial)` : mesTxt(perB_.ym), { bold: 1, size: 8.2, align: 'right' });
+      if (perA_) pdf.text(x + wLab + wCol, y + 10.5, perA_.colTxt, { bold: 1, size: 8.2, align: 'right' });
+      pdf.text(x + w, y + 10.5, perB_.colTxt, { bold: 1, size: 8.2, align: 'right' });
       y += 15;
       const filas = [
         ['IVA por pagar', (p) => fmt(p.t.iva), (p) => fmt(p.t.iva)],
@@ -883,8 +881,8 @@ const informeIvaPDF = (() => {
     const pct = (a, b) => (b ? a / b * 100 : 0);
     const varFrase = (d, plural = true) => d > 0 ? (plural ? 'aumentaron' : 'creció') : d < 0 ? (plural ? 'disminuyeron' : 'disminuyó') : (plural ? 'se mantuvieron sin cambio' : 'se mantuvo sin cambio');
     const deltaTxt = (d) => P(Math.abs(d));
-    const perLabel = (per) => per.nombreMin;
-    const cierreTxt = (per) => per.parcial ? `los primeros días de ${per.nombreMin}` : `el mes de ${per.nombreMin}`;
+    const perLabel = (per) => per.etqLarga;
+    const refPrev = perA ? `informe anterior (${perA.tipoCorte ? `corte al ${fd(perA.clave)}` : perLabel(perA)})` : 'informe anterior';
     const top5Pct = (per) => pct(per.pv.lista.slice(0, 5).reduce((s, p) => s + p.total, 0), per.pv.total);
     const top2Pct = (per) => pct(per.pv.lista.slice(0, 2).reduce((s, p) => s + p.total, 0), per.pv.total);
     const nomProv = (p) => `**${limpiarNombre(p.razon).toUpperCase()}**`;
@@ -902,12 +900,15 @@ const informeIvaPDF = (() => {
 
     /* 1. Objetivo */
     titulo(1, 'Objetivo del informe:');
-    if (perA) {
-      parrafo(`El presente informe entrega una visión clara del cierre preliminar de ${perLabel(perA)} de ${perA.anio} y del comportamiento de las ventas y compras registradas durante ${cierreTxt(perB)}, utilizando la información disponible en el Servicio de Impuestos Internos (SII) al ${fechaLarga(FECHA_REF)}. Su propósito es explicar las obligaciones tributarias de cada período, analizar el abastecimiento y apoyar la planificación de caja del negocio.`);
-      callout('warn', `**${perA.nombre}** corresponde a un mes terminado, pero pendiente de validación y declaración; ${perB.nombreMin} corresponde a un avance parcial. Los resultados no deben compensarse entre períodos.`);
+    if (perA && mismoMes) {
+      parrafo(`El presente informe compara el informe anterior, con datos al corte del ${fd(perA.clave)}, con el informe actual, con datos al corte del ${fd(perB.clave)}, ambos de ${perB.mesAnioMin}, utilizando la información disponible en el Servicio de Impuestos Internos (SII) al ${fechaLarga(FECHA_REF)}. Su propósito es mostrar cómo evolucionan las ventas, las compras y las obligaciones tributarias del período entre un informe y el siguiente, analizar el abastecimiento y apoyar la planificación de caja del negocio.`);
+      callout('warn', `**Corte al ${fd(perB.clave)}** corresponde a un avance parcial de ${perB.mesAnioMin}. Los montos son acumulados del mes e incluyen los documentos informados hasta la fecha de corte, por lo que pueden cambiar a medida que se incorporen nuevos documentos en el SII.`);
+    } else if (perA) {
+      parrafo(`El presente informe compara el informe anterior, ${perLabel(perA)}, con el informe actual, ${perLabel(perB)}, utilizando la información disponible en el Servicio de Impuestos Internos (SII) al ${fechaLarga(FECHA_REF)}. Su propósito es explicar las obligaciones tributarias de cada período, analizar el abastecimiento y apoyar la planificación de caja del negocio.`);
+      callout('warn', `**${perA.nombre}** corresponde al informe anterior, ${perA.parcial ? 'con datos parciales' : 'de un mes terminado'}, pendiente de validación y declaración; ${perB.nombre} corresponde al informe actual, ${perB.parcial ? 'con datos parciales' : 'de un mes terminado en el SII'}. Los resultados no deben compensarse entre períodos.`);
     } else {
-      parrafo(`El presente informe entrega una visión clara del comportamiento de las ventas y compras registradas en ${perLabel(perB)} de ${perB.anio}, utilizando la información disponible en el Servicio de Impuestos Internos (SII) al ${fechaLarga(FECHA_REF)}. Su propósito es explicar las obligaciones tributarias del período, analizar el abastecimiento y apoyar la planificación de caja del negocio.`);
-      callout('warn', perB.parcial ? `**${perB.nombre}** corresponde a un avance parcial; los resultados pueden cambiar a medida que se incorporen nuevos documentos en el SII.` : `**${perB.nombre}** corresponde a un mes terminado en el SII, pendiente de validación y declaración.`);
+      parrafo(`El presente informe entrega una visión clara del comportamiento de las ventas y compras registradas en ${perLabel(perB)}, utilizando la información disponible en el Servicio de Impuestos Internos (SII) al ${fechaLarga(FECHA_REF)}. Su propósito es explicar las obligaciones tributarias del período, analizar el abastecimiento y apoyar la planificación de caja del negocio.`);
+      callout('warn', perB.parcial ? `**${perB.nombre}** corresponde a un avance parcial${perB.tipoCorte ? '' : ` de ${perB.mesAnioMin}`}; los resultados pueden cambiar a medida que se incorporen nuevos documentos en el SII.` : `**${perB.nombre}** corresponde a un mes terminado en el SII, pendiente de validación y declaración.`);
     }
 
     /* 2. Resumen general de ventas y compras */
@@ -915,43 +916,27 @@ const informeIvaPDF = (() => {
     if (perA) {
       const a = perA.t, b = perB.t;
       const tieneNC = perA.cr.ncN > 0;
-      parrafo(`Al cierre preliminar de ${perLabel(perA)}, el SII registra ${fmt(a.vDocs)} ${perA.ventasLbl}, con ventas netas de ${P(a.vNeto)} e IVA Débito de ${P(a.debito)}. El total informado asciende a ${P(a.vTotal)}. Las compras afectas netas${tieneNC ? ', descontada la nota de crédito,' : ''} alcanzan ${P(a.cNeto)}, con IVA Crédito de ${P(a.credito)}, compras exentas de ${P(a.cExento)} y otros impuestos de ${P(a.cOtros)}.`);
-      parrafo(`Por su parte, durante ${cierreTxt(perB)}, el Registro de Ventas del SII presenta ${fmt(b.vDocs)} ${perB.ventasLbl}, correspondientes a ventas afectas netas por ${P(b.vNeto)}, ventas exentas por ${P(b.vExento)} e IVA Débito por ${P(b.debito)}, alcanzando un total de ${P(b.vTotal)}. En cuanto a las compras, se registran ${perB.cr.total} ${perB.comprasLbl}, por un monto neto de ${P(b.cNeto)}, IVA Crédito recuperable de ${P(b.credito)} y otros impuestos por ${P(b.cOtros)}, alcanzando un total documentado de ${P(b.cTotal)}.`);
+      parrafo(`El informe anterior, ${perA.tipoCorte ? `con datos al corte del ${fd(perA.clave)}` : perLabel(perA)}, registra en el SII ${fmt(a.vDocs)} ${perA.ventasLbl}, con ventas netas de ${P(a.vNeto)} e IVA Débito de ${P(a.debito)}. El total informado asciende a ${P(a.vTotal)}. Las compras afectas netas${tieneNC ? ', descontada la nota de crédito,' : ''} alcanzan ${P(a.cNeto)}, con IVA Crédito de ${P(a.credito)}, compras exentas de ${P(a.cExento)} y otros impuestos de ${P(a.cOtros)}.`);
+      parrafo(`Por su parte, el informe actual${perB.tipoCorte ? `, con datos al corte del ${fd(perB.clave)},` : ''} presenta ${fmt(b.vDocs)} ${perB.ventasLbl}, correspondientes a ventas afectas netas por ${P(b.vNeto)}, ventas exentas por ${P(b.vExento)} e IVA Débito por ${P(b.debito)}, alcanzando un total de ${P(b.vTotal)}. En cuanto a las compras, se registran ${perB.cr.total} ${perB.comprasLbl}, por un monto neto de ${P(b.cNeto)}, IVA Crédito recuperable de ${P(b.credito)} y otros impuestos por ${P(b.cOtros)}, alcanzando un total documentado de ${P(b.cTotal)}.`);
       lugar(108);
       const wCard = (PARAW - 14) / 2;
       miniResumen(perA, PARAX, y, wCard);
       miniResumen(perB, PARAX + wCard + 14, y, wCard);
       y += 113;
 
-      if (deltaA || (deltaB && !perB.parcial)) {
-        const d = deltaA || deltaB, base = deltaA ? perA : perB;
-        const prevK = deltaA ? prevCorteA : prevCorteB;
-        const dVent = base.t.vNeto - d.vNeto, dCom = base.t.cNeto - d.cNeto, dDeb = base.t.debito - d.debito, dCre = base.t.credito - d.credito;
-        const dIva = (base.t.iva + base.t.rem) - (d.iva + d.rem);
-        callout('pin', `**En términos de gestión,** respecto del ${fd(prevK)}, las ventas netas ${varFrase(dVent)} ${deltaTxt(dVent)} y las compras afectas netas ${varFrase(dCom)} ${deltaTxt(dCom)}. El IVA Débito ${varFrase(dDeb, false)} ${deltaTxt(dDeb)} y el crédito fiscal ${varFrase(dCre, false)} ${deltaTxt(dCre)}, ${dIva >= 0 ? 'incrementando' : 'reduciendo'} el IVA por pagar en ${deltaTxt(dIva)}. Este cambio debe incorporarse en la reserva de caja para la declaración de ${perA ? perLabel(perA) : perLabel(perB)}.`);
-      } else {
-        const b = perB.t;
-        const fraseCred = b.credito >= b.debito
-          ? `El crédito fiscal supera al débito en ${P(b.credito - b.debito)}, generando un remanente preliminar de ${P(b.rem)}.`
-          : `El crédito fiscal cubre aproximadamente el ${pc(pct(b.credito, b.debito))} del débito, quedando ${P(b.iva)} por pagar.`;
-        callout('pin', `**En términos de gestión,** el avance de ${perLabel(perB)} registra ventas netas por ${P(b.vNeto)} y compras afectas netas por ${P(b.cNeto)}. ${fraseCred} ${perB.parcial ? 'Estos montos son preliminares y deben considerarse en la planificación de caja del período.' : 'El resultado debe considerarse en la reserva de caja para la declaración del período.'}`);
-      }
+      const dVent = b.vNeto - a.vNeto, dCom = b.cNeto - a.cNeto, dDeb = b.debito - a.debito, dCre = b.credito - a.credito;
+      const dIva = (b.iva + b.rem) - (a.iva + a.rem);
+      callout('pin', `**En términos de gestión,** respecto del ${refPrev}, las ventas netas ${varFrase(dVent)} ${deltaTxt(dVent)} y las compras afectas netas ${varFrase(dCom)} ${deltaTxt(dCom)}. El IVA Débito ${varFrase(dDeb, false)} ${deltaTxt(dDeb)} y el crédito fiscal ${varFrase(dCre, false)} ${deltaTxt(dCre)}, ${dIva >= 0 ? 'incrementando' : 'reduciendo'} el IVA por pagar en ${deltaTxt(dIva)}. Este cambio debe incorporarse en la reserva de caja para la declaración de ${perLabel(perB)}.`);
     } else {
       const b = perB.t;
-      parrafo(`En ${perLabel(perB)} de ${perB.anio}, el SII registra ${fmt(b.vDocs)} ${perB.ventasLbl}, con ventas netas de ${P(b.vNeto)} e IVA Débito de ${P(b.debito)}. El total informado asciende a ${P(b.vTotal)}. Las compras afectas netas alcanzan ${P(b.cNeto)}, con IVA Crédito de ${P(b.credito)}, compras exentas de ${P(b.cExento)} y otros impuestos de ${P(b.cOtros)}.`);
+      parrafo(`En ${perLabel(perB)}, el SII registra ${fmt(b.vDocs)} ${perB.ventasLbl}, con ventas netas de ${P(b.vNeto)} e IVA Débito de ${P(b.debito)}. El total informado asciende a ${P(b.vTotal)}. Las compras afectas netas alcanzan ${P(b.cNeto)}, con IVA Crédito de ${P(b.credito)}, compras exentas de ${P(b.cExento)} y otros impuestos de ${P(b.cOtros)}.`);
       lugar(108);
       miniResumen(perB, PARAX, y, (PARAW - 14) / 2);
       y += 113;
-      if (deltaB) {
-        const d = deltaB, dVent = b.vNeto - d.vNeto, dCom = b.cNeto - d.cNeto, dDeb = b.debito - d.debito, dCre = b.credito - d.credito;
-        const dIva = (b.iva + b.rem) - (d.iva + d.rem);
-        callout('pin', `**En términos de gestión,** respecto del ${fd(prevCorteB)}, las ventas netas ${varFrase(dVent)} ${deltaTxt(dVent)} y las compras afectas netas ${varFrase(dCom)} ${deltaTxt(dCom)}. El IVA Débito ${varFrase(dDeb, false)} ${deltaTxt(dDeb)} y el crédito fiscal ${varFrase(dCre, false)} ${deltaTxt(dCre)}, ${dIva >= 0 ? 'incrementando' : 'reduciendo'} el IVA por pagar en ${deltaTxt(dIva)}.`);
-      } else {
-        const fraseCred = b.credito >= b.debito
-          ? `El crédito fiscal supera al débito en ${P(b.credito - b.debito)}, generando un remanente de ${P(b.rem)}.`
-          : `El crédito fiscal cubre aproximadamente el ${pc(pct(b.credito, b.debito))} del débito, quedando ${P(b.iva)} por pagar.`;
-        callout('pin', `**En términos de gestión,** el período registra ventas netas por ${P(b.vNeto)} y compras afectas netas por ${P(b.cNeto)}. ${fraseCred}`);
-      }
+      const fraseCred = b.credito >= b.debito
+        ? `El crédito fiscal supera al débito en ${P(b.credito - b.debito)}, generando un remanente de ${P(b.rem)}.`
+        : `El crédito fiscal cubre aproximadamente el ${pc(pct(b.credito, b.debito))} del débito, quedando ${P(b.iva)} por pagar.`;
+      callout('pin', `**En términos de gestión,** el período registra ventas netas por ${P(b.vNeto)} y compras afectas netas por ${P(b.cNeto)}. ${fraseCred}`);
     }
 
     /* 3. ¿Qué significa este resultado? */
@@ -960,15 +945,15 @@ const informeIvaPDF = (() => {
       const a = perA.t, b = perB.t;
       const pctCubre = pct(a.credito + a.remAnt, a.debito);
       const fraseA = a.rem
-        ? `En ${perLabel(perA)}, el crédito fiscal ${a.remAnt ? 'considerando el remanente anterior ' : ''}cubre el ${pc(pctCubre)} del IVA Débito, quedando un remanente de ${P(a.rem)}.`
-        : `En ${perLabel(perA)}, el IVA Crédito ${a.remAnt ? 'considerando el remanente anterior ' : ''}compensa aproximadamente el ${pc(pctCubre)} del IVA Débito, quedando ${P(a.iva)} por pagar.`;
+        ? `En el informe anterior, ${perLabel(perA)}, el crédito fiscal ${a.remAnt ? 'considerando el remanente anterior ' : ''}cubre el ${pc(pctCubre)} del IVA Débito, quedando un remanente de ${P(a.rem)}.`
+        : `En el informe anterior, ${perLabel(perA)}, el IVA Crédito ${a.remAnt ? 'considerando el remanente anterior ' : ''}compensa aproximadamente el ${pc(pctCubre)} del IVA Débito, quedando ${P(a.iva)} por pagar.`;
       const fraseB = b.rem
-        ? `En ${perLabel(perB)}, los ${fmt(b.vDocs)} ${perB.ventasLbl} informados representan ventas totales de ${P(b.vTotal)}, incluyendo ${P(b.vExento)} exentos. Las compras afectas netas ascienden a ${P(b.cNeto)} y generan un crédito fiscal de ${P(b.credito)}, superior al débito de ${P(b.debito)}. Esta diferencia genera un remanente preliminar de ${P(b.rem)} para ${perLabel(perB)}. No constituye una devolución inmediata ni reduce el IVA de ${perLabel(perA)}. A medida que se incorporen nuevas ventas y compras, el remanente podría disminuir o convertirse en IVA por pagar.`
-        : `En ${perLabel(perB)}, los ${fmt(b.vDocs)} ${perB.ventasLbl} informados representan ventas totales de ${P(b.vTotal)}, incluyendo ${P(b.vExento)} exentos. Las compras afectas netas ascienden a ${P(b.cNeto)} y generan un crédito fiscal de ${P(b.credito)}, inferior al débito de ${P(b.debito)}. La diferencia determina un IVA por pagar preliminar de ${P(b.iva)} para ${perLabel(perB)}. A medida que se incorporen nuevas ventas y compras, el monto podría aumentar o disminuir.`;
+        ? `En el informe actual, ${perLabel(perB)}, los ${fmt(b.vDocs)} ${perB.ventasLbl} informados representan ventas totales de ${P(b.vTotal)}, incluyendo ${P(b.vExento)} exentos. Las compras afectas netas ascienden a ${P(b.cNeto)} y generan un crédito fiscal de ${P(b.credito)}, superior al débito de ${P(b.debito)}. Esta diferencia genera un remanente ${perB.parcial ? 'preliminar ' : ''}de ${P(b.rem)} para ${perLabel(perB)}. No constituye una devolución inmediata${mismoMes ? '' : ` ni reduce el IVA de ${perLabel(perA)}`}. A medida que se incorporen nuevas ventas y compras, el remanente podría disminuir o convertirse en IVA por pagar.`
+        : `En el informe actual, ${perLabel(perB)}, los ${fmt(b.vDocs)} ${perB.ventasLbl} informados representan ventas totales de ${P(b.vTotal)}, incluyendo ${P(b.vExento)} exentos. Las compras afectas netas ascienden a ${P(b.cNeto)} y generan un crédito fiscal de ${P(b.credito)}, inferior al débito de ${P(b.debito)}. La diferencia determina un IVA por pagar ${perB.parcial ? 'preliminar ' : ''}de ${P(b.iva)} para ${perLabel(perB)}. A medida que se incorporen nuevas ventas y compras, el monto podría aumentar o disminuir.`;
       parrafo(`${fraseA} ${fraseB}`);
       const comprasSuperan = b.cNeto > (b.vNeto + b.vExento);
       callout('mano', comprasSuperan
-        ? `**Desde una perspectiva de gestión,** las compras iniciales superan las ventas netas y exentas registradas. Conviene revisar si el abastecimiento responde a la demanda esperada de ${perLabel(perB)} y a la reposición de inventarios, evitando inmovilizar recursos en productos de baja rotación o perecibles. Esta relación no permite determinar por sí sola la rentabilidad del negocio.`
+        ? `**Desde una perspectiva de gestión,** las compras superan las ventas netas y exentas registradas hasta la fecha. Conviene revisar si el abastecimiento responde a la demanda esperada de ${perLabel(perB)} y a la reposición de inventarios, evitando inmovilizar recursos en productos de baja rotación o perecibles. Esta relación no permite determinar por sí sola la rentabilidad del negocio.`
         : `**Desde una perspectiva de gestión,** las ventas registradas superan las compras del período. Conviene verificar que el abastecimiento cubra la demanda esperada, revisar la rotación de inventarios y mantener un control de los plazos de pago. Esta relación no permite determinar por sí sola la rentabilidad del negocio.`);
     } else {
       const b = perB.t;
@@ -989,20 +974,22 @@ const informeIvaPDF = (() => {
       if (perA) {
         const tasaA = String(a.tasa).replace('.', ',');
         if (Math.abs(a.tasa - b.tasa) < 1e-9) {
-          parrafo(`El PPM constituye un anticipo del Impuesto a la Renta anual. Manteniendo la tasa de ${tasaTxt}% utilizada en los informes anteriores, ${perLabel(perA)} presenta un PPM estimado de ${P(a.ppm)} sobre ${P(a.basePPM)}. Para ${perLabel(perB)}, se considera una base de ${P(b.basePPM)}, incluyendo las ventas exentas del giro, obteniendo un PPM aproximado de ${P(b.ppm)}.`);
+          parrafo(`El PPM constituye un anticipo del Impuesto a la Renta anual. Manteniendo la tasa de ${tasaTxt}% utilizada en los informes anteriores, el informe anterior, ${perLabel(perA)}, presenta un PPM estimado de ${P(a.ppm)} sobre ${P(a.basePPM)}. Para el informe actual, ${perLabel(perB)}, se considera una base de ${P(b.basePPM)}, incluyendo las ventas exentas del giro, obteniendo un PPM aproximado de ${P(b.ppm)}.`);
         } else {
-          parrafo(`El PPM constituye un anticipo del Impuesto a la Renta anual. Con la tasa de ${tasaA}% registrada para ${perLabel(perA)}, el PPM estimado es de ${P(a.ppm)} sobre ${P(a.basePPM)}. Para ${perLabel(perB)}, con la tasa de ${tasaTxt}%, se considera una base de ${P(b.basePPM)}, incluyendo las ventas exentas del giro, obteniendo un PPM aproximado de ${P(b.ppm)}.`);
+          parrafo(`El PPM constituye un anticipo del Impuesto a la Renta anual. Con la tasa de ${tasaA}% registrada para el informe anterior, ${perLabel(perA)}, el PPM estimado es de ${P(a.ppm)} sobre ${P(a.basePPM)}. Para el informe actual, ${perLabel(perB)}, con la tasa de ${tasaTxt}%, se considera una base de ${P(b.basePPM)}, incluyendo las ventas exentas del giro, obteniendo un PPM aproximado de ${P(b.ppm)}.`);
         }
       } else {
         parrafo(`El PPM constituye un anticipo del Impuesto a la Renta anual. Con la tasa de ${tasaTxt}% aplicada a una base de ${P(b.basePPM)}, que incluye las ventas exentas del giro, ${perLabel(perB)} presenta un PPM estimado de ${P(b.ppm)}.`);
       }
       tarjetaTributaria(perA, perB);
-      const d = deltaA;
-      if (d) {
-        const dd = perA.t.f29 - d.f29;
-        callout('pin', `El monto estimado de ${perLabel(perA)} ${dd >= 0 ? 'aumentó' : 'disminuyó'} ${deltaTxt(dd)} respecto del informe anterior. Se recomienda reservar dichos recursos independientemente del resultado parcial de ${perLabel(perB)}. Las estimaciones consideran únicamente IVA y PPM, sujetas a la revisión de la propuesta del F29 y otros ajustes aplicables.`);
+      if (perA) {
+        const dd = b.f29 - a.f29;
+        const fraseF29 = dd === 0
+          ? `El F29 estimado del informe actual, ${perLabel(perB)}, se mantiene en ${P(b.f29)} respecto del informe anterior.`
+          : `El F29 estimado del informe actual, ${perLabel(perB)}, ${dd > 0 ? 'aumentó' : 'disminuyó'} ${deltaTxt(dd)} respecto del informe anterior, pasando de ${P(a.f29)} a ${P(b.f29)}.`;
+        callout('pin', `${fraseF29} Se recomienda reservar aproximadamente ${P(b.f29)} para la declaración de ${perLabel(perB)}, independientemente de cómo evolucione el resto del período. Las estimaciones consideran únicamente IVA y PPM, sujetas a la revisión de la propuesta del F29 y otros ajustes aplicables.`);
       } else {
-        callout('pin', `Se recomienda reservar el monto estimado${perA ? ` de ${perLabel(perA)}` : ''} independientemente del resultado parcial de ${perLabel(perB)}. Las estimaciones consideran únicamente IVA y PPM, sujetas a la revisión de la propuesta del F29 y otros ajustes aplicables.`);
+        callout('pin', `Se recomienda reservar el monto estimado de ${perLabel(perB)} independientemente del resultado parcial del período. Las estimaciones consideran únicamente IVA y PPM, sujetas a la revisión de la propuesta del F29 y otros ajustes aplicables.`);
       }
     }
 
@@ -1014,16 +1001,15 @@ const informeIvaPDF = (() => {
         if (!per) return;
         const partes = comprasDetalle(per);
         let intro;
-        if (per === perA) intro = `El Registro de Compras de ${perLabel(per)} contiene ${fmt(per.cr.total)} documentos${partes.length ? ': ' + partes.join(', ') : ''}.`;
-        else if (per.cr.afectasN === per.cr.total && per.cr.total > 0) intro = `Para ${perLabel(perB)}, el SII registra ${fmt(per.cr.total)} facturas afectas por ${P(per.cr.afectasM)}.`;
-        else intro = `Para ${perLabel(perB)}, el SII registra ${fmt(per.cr.total)} documentos de compra${partes.length ? ': ' + partes.join(', ') : ''}.`;
+        if (per === perA) intro = `El informe anterior, ${perLabel(per)}, contiene ${fmt(per.cr.total)} documentos de compra${partes.length ? ': ' + partes.join(', ') : ''}.`;
+        else if (per.cr.afectasN === per.cr.total && per.cr.total > 0) intro = `Para el informe actual, ${perLabel(perB)}, el SII registra ${fmt(per.cr.total)} facturas afectas por ${P(per.cr.afectasM)}.`;
+        else intro = `Para el informe actual, ${perLabel(perB)}, el SII registra ${fmt(per.cr.total)} documentos de compra${partes.length ? ': ' + partes.join(', ') : ''}.`;
         let tot = intro;
-        if (per === perA) tot += ` El total documentado, ${per.cr.ncN ? 'descontada la nota de crédito, ' : ''}asciende a ${P(per.t.cTotal)}.`;
+        if (per === perA) tot += per.cr.ncN ? ` El total documentado, descontada la nota de crédito, asciende a ${P(per.t.cTotal)}.` : ` El total documentado asciende a ${P(per.t.cTotal)}.`;
         else tot += ` El total documentado asciende a ${P(per.t.cTotal)}${per.t.cOtros ? `, incluyendo ${P(per.t.cOtros)} de otros impuestos, separados del IVA Crédito recuperable` : ''}.`;
-        const dlt = per === perA ? deltaA : deltaB;
-        if (dlt) {
-          const ddocs = per.cr.total - comprasResumen(per === perA ? semanal[prevCorteA] : semanal[prevCorteB]).total;
-          const dmonto = per.t.cTotal - dlt.cTotal;
+        if (per === perB && perA) {
+          const ddocs = per.cr.total - perA.cr.total;
+          const dmonto = per.t.cTotal - perA.t.cTotal;
           if (ddocs || dmonto) tot += ` Respecto del informe anterior se incorporaron ${ddocs === 0 ? 'sin documentos nuevos' : `${Math.abs(ddocs)} documento${Math.abs(ddocs) === 1 ? '' : 's'} ${ddocs > 0 ? 'adicionales' : 'menos'}`} y ${dmonto >= 0 ? 'se sumaron ' : 'se restaron '}${P(Math.abs(dmonto))} en compras documentadas.`;
         }
         if (per.doc && per.doc.fuente === 'SII') tot += ` Los montos y la cantidad de documentos provienen del Registro de Compras del SII.`;
@@ -1038,19 +1024,15 @@ const informeIvaPDF = (() => {
     titulo(6, 'Proveedores con mayor participación en tus compras');
     if (perA && perA.pv.lista.length) {
       const a = perA, la = a.pv.lista;
-      let t = `Al cierre de ${perLabel(a)}, las compras documentadas se distribuyen entre ${fmt(la.length)} proveedores, por un total de ${P(a.pv.total)}.`;
+      let t = `En el informe anterior, ${perLabel(a)}, las compras documentadas se distribuyen entre ${fmt(la.length)} proveedores, por un total de ${P(a.pv.total)}.`;
       if (la.length >= 2) t += ` ${nomProv(la[0])} mantiene la mayor participación con ${P(la[0].total)} (${pc(la[0].pct)}), seguida de ${nomProv(la[1])} con ${P(la[1].total)} (${pc(la[1].pct)}).`;
       else t += ` ${nomProv(la[0])} concentra la totalidad de las compras con ${P(la[0].total)}.`;
       if (la.length >= 2) t += ` Los cinco principales proveedores concentran el ${pc(top5Pct(a))} de las compras del período.`;
-      if (deltaA) {
-        const provPrev = proveedores(semanal[prevCorteA]);
-        t += ` Esta participación se compara con el ${pc(pct(provPrev.lista.slice(0, 5).reduce((s, p) => s + p.total, 0), provPrev.total))} observado al ${fd(prevCorteA)}.`;
-      }
       parrafo(t);
     }
     if (perB.pv.lista.length) {
       const b = perB, lb = b.pv.lista;
-      let t = `Durante ${cierreTxt(perB)}, las compras documentadas se distribuyen entre ${fmt(lb.length)} proveedores${lb.length && lb.every((p) => p.docs === 1) ? ', con una factura por cada uno' : ''}.`;
+      let t = `En el informe actual, ${perLabel(b)}, las compras documentadas se distribuyen entre ${fmt(lb.length)} proveedores${lb.length && lb.every((p) => p.docs === 1) ? ', con una factura por cada uno' : ''}.`;
       if (lb.length >= 2) {
         t += ` ${nomProv(lb[0])} lidera con ${P(lb[0].total)} (${pc(lb[0].pct)}), seguida de ${nomProv(lb[1])} con ${P(lb[1].total)} (${pc(lb[1].pct)}). Ambos concentran aproximadamente el ${pc(top2Pct(b))} del total registrado.`;
       } else {
@@ -1059,10 +1041,10 @@ const informeIvaPDF = (() => {
       const dest = lb.slice(2, 5);
       if (dest.length) t += ` También destacan ${dest.map((x) => `${nomProv(x)} (${P(x.total)})`).join(', ')}.`;
       if (lb.length >= 2) t += ` Los cinco principales reúnen ${P(lb.slice(0, 5).reduce((s, p) => s + p.total, 0))}, aproximadamente el ${pc(top5Pct(b))} del total.`;
-      if (perB.parcial) t += ` Dado que se trata de un período inicial, esta concentración no es directamente comparable con la de un mes completo.`;
+      if (perB.parcial && !perA) t += ` Dado que se trata de un período inicial, esta concentración no es directamente comparable con la de un mes completo.`;
       parrafo(t);
       const dosPrincipales = lb.slice(0, 2).map((x) => limpiarNombre(x.razon)).join(' y ');
-      callout('mano', perB.parcial
+      callout('mano', perB.parcial && !perA
         ? `**Desde una perspectiva de gestión,** conviene revisar especialmente los productos adquiridos a los dos proveedores principales (${dosPrincipales}), sus precios unitarios, plazos de pago y rotación esperada. ${lb.every((p) => p.docs === 1) ? 'Como todos presentan un solo documento, todavía no es posible establecer patrones de frecuencia de reposición.' : 'El seguimiento de la frecuencia de compra permitirá identificar patrones de reposición.'} El seguimiento periódico permitirá identificar si las compras iniciales responden a una necesidad puntual o a una tendencia de abastecimiento.`
         : `**Desde una perspectiva de gestión,** conviene revisar los productos adquiridos a los principales proveedores (${dosPrincipales}), sus precios unitarios, plazos de pago y rotación esperada, manteniendo seguimiento de la frecuencia de reposición durante el período.`);
       graficoProveedores(perB);
@@ -1072,15 +1054,12 @@ const informeIvaPDF = (() => {
     titulo(7, 'Conclusión del período:');
     if (perA) {
       const a = perA.t, b = perB.t;
-      let t = `Al ${fechaLarga(FECHA_REF)}, el cierre preliminar de ${perLabel(perA)} determina un Formulario 29 estimado de ${P(a.f29)}, compuesto por ${P(a.iva)} de IVA y ${P(a.ppm)} de PPM.`;
-      if (deltaA) {
-        const d = perA.t.f29 - deltaA.f29;
-        t += ` El ${d >= 0 ? 'aumento' : 'disminución'} respecto del informe anterior se explica principalmente por el ${d >= 0 ? 'mayor' : 'menor'} débito fiscal incorporado al cierre del mes.`;
-      }
-      if (b.rem) t += ` Por su parte, ${perLabel(perB)} registra ventas totales de ${P(b.vTotal)} y compras documentadas por ${P(b.cTotal)}. El crédito fiscal supera al débito en ${P(b.rem)}, por lo que actualmente se proyecta un remanente de IVA y un F29 de ${P(b.f29)} correspondiente al PPM. Este resultado es parcial y no debe interpretarse como una reducción de la obligación de ${perLabel(perA)}.`;
-      else t += ` Por su parte, ${perLabel(perB)} registra ventas totales de ${P(b.vTotal)} y compras documentadas por ${P(b.cTotal)}. El crédito fiscal es inferior al débito, proyectándose un IVA por pagar de ${P(b.iva)} y un F29 estimado de ${P(b.f29)}. Este resultado es parcial y está sujeto a los movimientos del resto del mes.`;
+      const d = b.f29 - a.f29;
+      let t = `El informe anterior, ${perLabel(perA)}, determina un Formulario 29 estimado de ${P(a.f29)}, compuesto por ${P(a.iva)} de IVA y ${P(a.ppm)} de PPM. El informe actual, ${perLabel(perB)}, determina un Formulario 29 estimado de ${P(b.f29)}, compuesto por ${P(b.iva)} de IVA y ${P(b.ppm)} de PPM, ${d === 0 ? 'sin variación respecto del informe anterior' : `${d > 0 ? 'superior en' : 'inferior en'} ${P(Math.abs(d))} respecto del informe anterior`}.`;
+      if (b.rem) t += ` Actualmente el crédito fiscal supera al débito en ${P(b.rem)}, por lo que se proyecta un remanente de IVA y un F29 de ${P(b.f29)} correspondiente al PPM.${perB.parcial ? ' Este resultado es parcial y está sujeto a los movimientos del resto del mes.' : ''}`;
+      else t += ` El crédito fiscal es inferior al débito, proyectándose un IVA por pagar de ${P(b.iva)}.${perB.parcial ? ' Este resultado es parcial y está sujeto a los movimientos del resto del mes.' : ''}`;
       parrafo(t);
-      parrafo(`**Desde una perspectiva de gestión,** la prioridad es compatibilizar el pago de impuestos de ${perLabel(perA)} con los compromisos de abastecimiento de ${perLabel(perB)}. ${top2Pct(perB) >= 40 ? 'La concentración inicial de compras en pocos proveedores hace conveniente revisar los productos adquiridos, su rotación y las fechas de pago, especialmente ante posibles cambios de demanda.' : 'Conviene revisar los productos adquiridos, su rotación y las fechas de pago ante posibles cambios de demanda.'} Asimismo, considerando las incorporaciones tardías de ventas observadas en períodos anteriores, resulta fundamental contar con los cierres diarios de caja y las liquidaciones de medios de pago para validar la integridad de los ingresos antes de declarar ${perLabel(perA)}.`);
+      parrafo(`**Desde una perspectiva de gestión,** la prioridad es reservar los recursos para el pago de impuestos de ${perLabel(perB)} y compatibilizarlos con los compromisos de abastecimiento del período. ${top2Pct(perB) >= 40 ? 'La concentración de compras en pocos proveedores hace conveniente revisar los productos adquiridos, su rotación y las fechas de pago, especialmente ante posibles cambios de demanda.' : 'Conviene revisar los productos adquiridos, su rotación y las fechas de pago ante posibles cambios de demanda.'} Asimismo, considerando las incorporaciones tardías de ventas observadas en períodos anteriores, resulta fundamental contar con los cierres diarios de caja y las liquidaciones de medios de pago para validar la integridad de los ingresos antes de declarar ${perLabel(perB)}.`);
     } else {
       const b = perB.t;
       parrafo(`Al ${fechaLarga(FECHA_REF)}, ${perLabel(perB)} determina un Formulario 29 estimado de ${P(b.f29)}, compuesto por ${P(b.iva)} de IVA y ${P(b.ppm)} de PPM${b.rem ? `, con un remanente de crédito fiscal de ${P(b.rem)}` : ''}. Las ventas totales alcanzan ${P(b.vTotal)} y las compras documentadas ${P(b.cTotal)}. Las estimaciones consideran únicamente IVA y PPM y están sujetas a la revisión de la propuesta del F29 y otros ajustes aplicables.`);
@@ -1091,14 +1070,15 @@ const informeIvaPDF = (() => {
     titulo(8, 'Recomendaciones:');
     if (perA) {
       const a = perA.t, b = perB.t;
-      parrafo(`Para el cierre de ${perLabel(perA)}, se recomienda conciliar las ventas con los respaldos de caja y las liquidaciones de tarjetas, verificar los respaldos de los documentos de compra incorporados ${deltaA ? 'desde el informe anterior' : 'en el período'} y confirmar la correcta aplicación de ${perA.cr.ncN ? 'la nota de crédito registrada durante el período' : 'los ajustes registrados'}. Asimismo, corresponde revisar la propuesta del F29 y reservar aproximadamente ${P(a.f29)}, contemplando un margen para eventuales ajustes.`);
-      parrafo(`Para ${perLabel(perB)}, se recomienda mantener un seguimiento semanal de las ventas afectas y exentas, verificar la recepción de facturas y monitorear la evolución del ${b.rem ? 'remanente de IVA' : 'IVA por pagar'}. En abastecimiento, conviene comparar precios, condiciones de pago y rotación de los productos adquiridos a los principales proveedores, procurando evitar compras excesivas y mermas.`);
-      parrafo(`La prioridad será cerrar ${perLabel(perA)} con registros completos y conciliados, manteniendo una adecuada disponibilidad de caja para financiar las operaciones de ${perLabel(perB)}.`);
+      parrafo(`Para el cierre de ${perLabel(perB)}, se recomienda conciliar las ventas con los respaldos de caja y las liquidaciones de tarjetas, verificar los respaldos de los documentos de compra incorporados desde el informe anterior y confirmar la correcta aplicación de ${perB.cr.ncN ? 'la nota de crédito registrada durante el período' : 'los ajustes registrados'}. Asimismo, corresponde revisar la propuesta del F29 y reservar aproximadamente ${P(b.f29)}, contemplando un margen para eventuales ajustes.`);
+      parrafo(`Para el período siguiente, se recomienda mantener un seguimiento semanal de las ventas afectas y exentas, verificar la recepción de facturas y monitorear la evolución del ${b.rem ? 'remanente de IVA' : 'IVA por pagar'}. En abastecimiento, conviene comparar precios, condiciones de pago y rotación de los productos adquiridos a los principales proveedores, procurando evitar compras excesivas y mermas.`);
+      parrafo(`La prioridad será cerrar ${perLabel(perB)} con registros completos y conciliados, manteniendo una adecuada disponibilidad de caja para financiar las operaciones del negocio.`);
     } else {
       const b = perB.t;
       parrafo(`Para el período, se recomienda conciliar las ventas con los respaldos de caja y las liquidaciones de medios de pago, verificar la recepción de facturas y confirmar la correcta aplicación de notas de crédito y ajustes. Asimismo, corresponde revisar la propuesta del F29 y reservar aproximadamente ${P(b.f29)}, contemplando un margen para eventuales ajustes.`);
       parrafo(`En abastecimiento, conviene comparar precios, condiciones de pago y rotación de los productos adquiridos a los principales proveedores, procurando evitar compras excesivas y mermas, y mantener un seguimiento periódico de las ventas afectas y exentas.`);
     }
+
 
     return { bytes: pdf.out(), nombre: `informe_iva_${rutClean(e.rut)}_${fecha}.pdf` };
   };
