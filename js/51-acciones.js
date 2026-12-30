@@ -704,18 +704,25 @@ const A={
   const r=await invocarBuzon({accion:'borrar',id});if(!r.ok){toast(r.mensaje||'No se pudo descartar.','err');return}
   S.buzon=(S.buzon||[]).filter(x=>x.id!==id);toast('Factura descartada')},
  'buzon-cargar':async t=>{const id=t.dataset.id;const it=(S.buzon||[]).find(x=>x.id===id);if(!it){toast('La factura ya no está en el buzón.','err');return}
-  let datos=null,txt='';
+  let datos=null,txt='',conOcr=false;
   try{const bin=atob(String(it.pdfBase64||''));const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
    if(typeof carPdfLib!=='function')throw new Error('El lector de PDF no está disponible.');
    const lib=await carPdfLib();const pdf=await lib.getDocument({data:u8}).promise;let s='';
    for(let p=1;p<=Math.min(pdf.numPages,4);p++){const page=await pdf.getPage(p);const tc=await page.getTextContent();s+=tc.items.map(x=>x.str||'').join(' ')+'\n'}
+   try{await pdf.destroy()}catch(e){}
+   // PDF escaneado (imagen, sin capa de texto): se lee con OCR en el navegador.
+   if(s.replace(/\s/g,'').length<60&&typeof carPdfOcrTexto==='function'){
+    toast('El PDF es una imagen: leyendo con OCR (puede demorar unos segundos)…');
+    const o=await carPdfOcrTexto(u8,m=>{if(m)toast(m)});
+    if(o&&o.texto&&o.texto.replace(/\s/g,'').length>s.replace(/\s/g,'').length){s=o.texto;conOcr=true}
+   }
    txt=s;datos=parseBuzonFactura(s);
   }catch(err){toast('No se pudo leer el PDF; se abrirá el formulario vacío para que lo completes.','err')}
   const d=datos||{tipo:33,folio:'',fecha:hoy(),rut:'',exento:0,neto:0,iva:0,total:0};
   S.f.compras={id:null,tipo:String(d.tipo),folio:d.folio?String(d.folio):'',fecha:d.fecha,rut:rutFmt(d.rut||''),razon:String(it.nombre||'').replace(/\.pdf$/i,''),exento:d.exento?String(d.exento):'',neto:d.neto?String(d.neto):'',iva:d.iva?String(d.iva):'',ivaNoRec:'',ivaUC:'',total:d.total?String(d.total):'',cuenta:reglaDe('compras',d.rut)||claves().compras};
   if(correoListo()){try{await invocarBuzon({accion:'borrar',id})}catch(e){}}
   S.buzon=(S.buzon||[]).filter(x=>x.id!==id);
-  irA('reg-compra');toast(d.rut||d.total?'Factura leída: revisa los datos y guarda el documento.':'No reconocí todos los datos del PDF: completa los campos antes de guardar.')},
+  irA('reg-compra');toast(d.rut||d.total?'Factura leída'+(conOcr?' con OCR':'')+': revisa los datos y guarda el documento.':'No reconocí todos los datos del PDF'+(conOcr?' (leído con OCR)':'')+': completa los campos antes de guardar.')},
  'emp-backup':t=>respaldo(t.dataset.id),
  'cartera-reload':()=>{S.cartera=null},
  'rcfg-save':async()=>{if(S.ro){toast('Tu rol es Lector: no puedes cambiar el resumen.','err');return}

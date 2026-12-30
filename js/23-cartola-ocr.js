@@ -219,6 +219,31 @@ function carPalabrasPdf(items){
  }
  return out;
 }
+/* ---- OCR de texto libre para PDFs sin capa de texto (facturas escaneadas, boletas) ---- */
+async function carPdfOcrTexto(u8,avisar,maxPaginas){
+ let pdfjs;
+ try{pdfjs=await carPdfLib()}catch(e){throw new Error('No se pudo cargar el lector de PDF.')}
+ let doc;
+ try{doc=await pdfjs.getDocument({data:u8.slice()}).promise}
+ catch(e){
+  if(e&&(e.name==='PasswordException'||/password/i.test(e.message||'')))throw new Error('El PDF está protegido con contraseña.');
+  throw new Error('No se pudo abrir el PDF.');
+ }
+ try{
+  const total=Math.min(doc.numPages||1,maxPaginas||4);
+  const worker=await carOcrWorker(avisar);
+  try{await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})}catch(e){}
+  let texto='';
+  for(let n=1;n<=total;n++){
+   avisar&&avisar(`Aplicando OCR: página ${n} de ${total}…`);
+   const page=await doc.getPage(n);
+   const canvas=await carRenderPdfPagina(page);
+   const r=await worker.recognize(canvas,{},{text:true});
+   texto+=String((r&&r.data&&r.data.text)||'')+'\n';
+  }
+  return {texto,paginas:total};
+ }finally{try{await doc.destroy()}catch(e){}}
+}
 /* ---- lectura de una cartola en PDF: texto si lo trae, OCR si es imagen/vector ---- */
 async function carPdfLeer(u8,nombre,avisar){
  nombre=nombre||'';

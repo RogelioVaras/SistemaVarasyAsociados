@@ -115,7 +115,7 @@ function parseBuzonFactura(txt){const t=String(txt||'').replace(/\s+/g,' ').trim
  if(!r.total)r.total=r.neto+r.iva+r.exento;
  return r}
 function vBuzon(){const e=emp();const list=(S.buzon||[]).slice().sort((a,b)=>String(b.creado||'').localeCompare(String(a.creado||'')));
- return head('Buzón de facturas','Facturas en PDF recibidas en Notificaciones@vyasociados.cl · '+list.length+' pendiente(s) · la app extrae RUT, folio, fecha y montos al cargarlas',
+ return head('Buzón de facturas','Facturas en PDF recibidas en Notificaciones@vyasociados.cl · '+list.length+' pendiente(s) · la app extrae RUT, folio, fecha y montos al cargarlas (los PDF escaneados se leen con OCR)',
    canDl()?'':'')+
  (list.length?`<div class="sheet"><div class="scroll"><table><thead><tr><th>Recibido</th><th>Remitente</th><th>Asunto</th><th>Archivo</th><th></th></tr></thead><tbody>
  ${list.map(x=>`<tr><td class="c">${esc(String(x.creado||'').slice(0,10))}</td><td>${esc(x.de||'')}</td><td>${esc(x.asunto||'')}</td><td>${esc(x.nombre||'')}</td><td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm pri" data-act="buzon-cargar" data-id="${esc(x.id||'')}">Leer y cargar</button><button class="btn sm ghost" data-act="buzon-borrar" data-id="${esc(x.id||'')}">Descartar</button></div></td></tr>`).join('')}
