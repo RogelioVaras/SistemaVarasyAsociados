@@ -282,6 +282,25 @@ async function guardarSiiEmp(id, sii) {
 
 /* ---- Pantalla ---- */
 
+/* Constancia de los envíos por correo del Informe de IVA (la guarda la función enviar-informe-iva). */
+function infEnviosSheet(e) {
+  const lista = ((((e || {}).informeIva || {}).envios) || []).filter(Boolean);
+  const fila = x => {
+    const ok = x.estado === 'ok';
+    const est = ok ? '<span class="pill ok">Enviado</span>'
+      : `<span class="pill bad">Error</span>${x.error ? ` <span class="muted">${esc(String(x.error).slice(0, 140))}</span>` : ''}`;
+    const copia = !ok ? '<span class="muted">—</span>'
+      : (x.copia
+        ? `<span class="pill ok">Sí</span>${x.copiaCarpeta ? ` <span class="muted">${esc(x.copiaCarpeta)}</span>` : ''}`
+        : `<span class="pill warn">No</span>${x.copiaError ? ` <span class="muted">${esc(String(x.copiaError).slice(0, 120))}</span>` : ''}`);
+    const pdf = ok && x.pdfArchivado !== false ? `<button class="btn sm" data-act="inf-envio-pdf" data-id="${esc(x.id)}">PDF enviado</button>` : '<span class="muted">—</span>';
+    return `<tr><td class="c">${esc(fmtFechaHora(x.t))}</td><td>${esc(x.etiqueta || semEtiqueta(x.clave || ''))}</td><td>${esc(x.para || '')}</td><td>${x.por === 'programado' ? 'Programado' : 'Manual'}</td><td>${est}</td><td>${copia}</td><td>${pdf}</td></tr>`;
+  };
+  return `<div class="sheet" style="margin-top:14px"><div class="sheet-h"><h2>Envíos realizados</h2><div class="row"><span class="sub">${lista.length}</span></div></div>
+   ${lista.length ? `<div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Informe</th><th>Destinatario</th><th>Origen</th><th>Estado</th><th>Copia en Enviados</th><th></th></tr></thead><tbody>${lista.slice(0, 40).map(fila).join('')}</tbody></table></div>` : '<div class="empty"><h3>Sin envíos registrados</h3><p>Aquí queda la constancia de cada envío del informe, manual o programado, con el PDF que salió.</p></div>'}
+  </div>`;
+}
+
 function vInformeIva() {
   const e = emp();
   if (!e) return head('Informe de IVA', '') + noEmp();
@@ -397,7 +416,7 @@ function vInformeIva() {
       <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn pri" data-act="inf-envio-save">Guardar programación</button>${envio.activo ? confirmBtn('infEnvioQuitar', 'Quitar programación') : ''}<span class="muted">Semanal: un día de la semana. Quincenal: dos veces al mes. Mensual: el día elegido.</span></div></div>` : ''}
       ${cortes.length ? `<div class="scroll"><table><thead><tr><th>Período / corte</th><th class="n">Ventas netas</th><th class="n">Rem. anterior</th><th class="n">IVA por pagar</th><th class="n">PPM</th><th class="n">F29</th><th>Documentos</th><th></th></tr></thead><tbody>
       ${cortes.slice().sort().reverse().map(k => { const x = semTotales(S.semanal[k]); return `<tr${k === clave ? ' class="picked"' : ''}><td class="c">${esc(semEtiqueta(k))}</td><td class="n">${fmt(x.vNeto)}</td><td class="n">${fmt(x.remAnt)}</td><td class="n">${fmt(x.iva)}</td><td class="n">${fmt(x.ppm)}</td><td class="n"><b>${fmt(x.f29)}</b></td><td class="n">${x.docs}</td><td><div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="inf-mail" data-id="${esc(k)}">Enviar por correo</button><button class="btn sm" data-act="pdf" data-what="semanal" data-id="${esc(k)}">PDF</button>${confirmBtn('semDel:' + k, 'Eliminar')}</div></td></tr>`; }).join('')}
-      </tbody></table></div>` : '<div class="empty"><h3>Todavía no hay informes guardados</h3><p>Elige el período y presiona <b>Traer datos del SII</b>, o carga los archivos a mano.</p></div>'}</div>`;
+      </tbody></table></div>` : '<div class="empty"><h3>Todavía no hay informes guardados</h3><p>Elige el período y presiona <b>Traer datos del SII</b>, o carga los archivos a mano.</p></div>'}</div>` + infEnviosSheet(e);
 }
 
 /* ---- PDF del informe ---- */

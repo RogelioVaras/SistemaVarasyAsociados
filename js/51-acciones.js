@@ -198,6 +198,21 @@ const A={
    }catch(err){toast(err&&err.message?err.message:'No se pudo enviar el informe.','err')}
    finally{if(t)t.disabled=false}
  },
+ /* Descarga la copia del PDF que quedó archivada de un envío registrado. */
+ 'inf-envio-pdf':async t=>{const e=emp();if(!e||!t||!t.dataset)return;const id=t.dataset.id||'';
+   if(!correoListo()){toast('Inicia sesión en la nube para descargar el PDF enviado.','err');return}
+   if(t.disabled)return;t.disabled=true;
+   try{
+     let res;try{res=await SB.client.functions.invoke('enviar-informe-iva',{body:{accion:'pdf-envio',empresaId:e.id,id}})}
+     catch(err){throw new Error('No se pudo contactar el servicio para bajar el PDF.')}
+     const {data,error}=res||{};
+     if(error){let j=null;try{j=await error.context.json()}catch(x){};throw new Error((j&&j.mensaje)||error.message||'No se pudo descargar el PDF.')}
+     if(!data||!data.ok)throw new Error((data&&data.mensaje)||'No se pudo descargar el PDF.');
+     const bin=atob(String(data.pdf||''));const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+     await saveFile(String(data.nombre||'informe_iva.pdf'),u8);
+   }catch(err){toast(err&&err.message?err.message:'No se pudo descargar el PDF.','err')}
+   finally{t.disabled=false}
+ },
  /* Guarda en la empresa la programación del envío (periodicidad, día y correo). */
  'inf-envio-save':async()=>{const e=emp();if(!e)return;
    if(S.ro){toast('Tu rol es Lector: no puedes programar envíos.','err');return}
